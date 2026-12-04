@@ -1,10 +1,26 @@
-from fastapi import FastAPI
+from typing import Annotated
+
+import httpx
+from fastapi import Depends, FastAPI, HTTPException
+from pydantic import BaseModel, Field
+
+from genai.llm.base import LLMProvider
+from genai.llm.factory import get_llm_provider
+from genai.prompts.templates import SYSTEM_PROMPT
 
 app = FastAPI(
     title="Cogniflow AI",
     description="Enterprise GenAI and intelligent workflow automation.",
     version="0.1.0"
 )
+
+
+class ChatRequest(BaseModel):
+    message: str = Field(min_length=1, max_length=4000)
+
+
+class ChatResponse(BaseModel):
+    answer: str
 
 
 @app.get("/")
@@ -20,3 +36,23 @@ def health_check():
     return {
         "status": "ok"
     }
+
+
+@app.post("/api/chat", response_model=ChatResponse)
+def chat(
+    request: ChatRequest,
+    provider: Annotated[LLMProvider, Depends(get_llm_provider)]
+):
+    try:
+        answer = provider.generate(
+            prompt=request.message,
+            system_prompt=SYSTEM_PROMPT
+        )
+
+        return ChatResponse(answer=answer)
+
+    except httpx.HTTPError as error:
+        raise HTTPException(
+            status_code=503,
+            detail="LLM service unavailable"
+        ) from error
