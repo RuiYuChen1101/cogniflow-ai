@@ -1,0 +1,33 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "cogniflow-ai"
+version = "0.1.0"
+description = "Enterprise GenAI system for knowledge management and intelligent workflow automation."
+readme = "README.md"
+requires-python = ">=3.13,<3.14"
+
+dependencies = [
+    "fastapi",
+    "uvicorn"
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest",
+    "httpx",
+    "ruff"
+]
+
+[tool.setuptools.packages.find]
+include = ["backend*", "genai*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+
+[tool.ruff]
+target-version = "py313"
+line-length = 100
