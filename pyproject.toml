@@ -11,13 +11,14 @@ requires-python = ">=3.13,<3.14"
 
 dependencies = [
     "fastapi",
-    "uvicorn"
+    "uvicorn",
+    "httpx",
+    "pydantic-settings"
 ]
 
 [project.optional-dependencies]
 dev = [
     "pytest",
-    "httpx",
     "ruff"
 ]
 
