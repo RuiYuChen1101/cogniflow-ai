@@ -1,0 +1,18 @@
+Cogniflow Technologies - VPN Support Guide
+
+Department: IT Support
+
+To connect to the company VPN:
+
+1. Install the company VPN client.
+2. Enter vpn.cogniflow.example as the server address.
+3. Sign in using your employee credentials.
+4. Complete multi-factor authentication.
+5. Click Connect.
+
+If the connection fails:
+
+- Check your internet connection.
+- Restart the VPN client.
+- Verify your employee credentials.
+- Contact IT Support if the problem persists.

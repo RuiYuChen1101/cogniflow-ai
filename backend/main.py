@@ -4,6 +4,7 @@ import httpx
 from fastapi import Depends, FastAPI, HTTPException
 from pydantic import BaseModel, Field
 
+from backend.documents import router as documents_router
 from genai.llm.base import LLMProvider
 from genai.llm.factory import get_llm_provider
 from genai.prompts.templates import SYSTEM_PROMPT
@@ -13,6 +14,7 @@ app = FastAPI(
     description="Enterprise GenAI and intelligent workflow automation.",
     version="0.1.0"
 )
+app.include_router(documents_router)
 
 
 class ChatRequest(BaseModel):
