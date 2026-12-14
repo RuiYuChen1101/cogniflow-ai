@@ -111,6 +111,7 @@ def chunk_documents(
                     reason = "length"
 
                 else:
+                    #Similar sentences, Skip to form Documents
                     continue
 
             start = spans[first][0]

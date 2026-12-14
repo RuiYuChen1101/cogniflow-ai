@@ -4,13 +4,14 @@ from pathlib import Path
 from typing import Annotated
 from uuid import UUID, uuid4
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, HTTPException, UploadFile
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from backend.config import settings
 from backend.database import get_db
+from backend.document_service import process_document
 from backend.models import Document
 
 # Upload document entry
@@ -33,12 +34,23 @@ class DocumentResponse(BaseModel):
 
     model_config = ConfigDict(from_attributes=True)
 
+def process_document_task(document_id: UUID) -> None:
+
+    try:
+        process_document(document_id)
+
+    except Exception:
+        logging.getLogger(__name__).exception(
+            "Document processing failed: %s",
+            document_id
+        )
 
 @router.post("", response_model=DocumentResponse, status_code=201)
 def upload_document(
     file: Annotated[UploadFile, File()],
     department: Annotated[str, Form(min_length=1, max_length=100)],
-    db: Annotated[Session, Depends(get_db)]
+    db: Annotated[Session, Depends(get_db)],
+    background_tasks: BackgroundTasks
 ):
     # Validate filename
     filename = Path(
@@ -74,7 +86,7 @@ def upload_document(
             detail="File exceeds the 10 MB limit"
         )
 
-    # Generate document ID
+    # Random document ID
     document_id = uuid4()
 
     # Save original file
@@ -115,5 +127,27 @@ def upload_document(
             detail="Could not save document metadata"
         ) from error
 
+    # Add background task
+    background_tasks.add_task(
+        process_document_task,
+        document.id
+    )
     # Return document information
+    return DocumentResponse.model_validate(document)
+
+
+@router.get("/{document_id}", response_model=DocumentResponse)
+def get_document(
+    document_id: UUID,
+    db: Annotated[Session, Depends(get_db)]
+):
+
+    document = db.get(Document, document_id)
+
+    if document is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Document not found"
+        )
+
     return DocumentResponse.model_validate(document)

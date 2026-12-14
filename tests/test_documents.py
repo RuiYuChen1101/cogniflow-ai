@@ -1,3 +1,6 @@
+from unittest.mock import Mock
+from uuid import UUID
+
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, select
@@ -39,6 +42,13 @@ def document_client(tmp_path, monkeypatch):
         "upload_dir",
         tmp_path
     )
+
+    # Prevent real background processing
+    monkeypatch.setattr(
+        "backend.documents.process_document_task",
+        Mock()
+    )
+
 
     try:
         with TestClient(app) as client:
@@ -116,3 +126,59 @@ def test_empty_document(document_client):
     )
 
     assert response.status_code == 400
+
+
+def test_upload_triggers_processing(document_client, monkeypatch):
+
+    client, _, _ = document_client
+
+    mock_task = Mock()
+
+    monkeypatch.setattr(
+        "backend.documents.process_document_task",
+        mock_task
+    )
+
+    response = client.post(
+        "/api/documents",
+        files={"file": ("vpn.txt", b"Install VPN.", "text/plain")},
+        data={"department": "IT"}
+    )
+
+    assert response.status_code == 201
+
+    document_id = UUID(response.json()["id"])
+
+    mock_task.assert_called_once_with(document_id)
+
+
+def test_get_document(document_client):
+
+    client, _, _ = document_client
+
+    upload = client.post(
+        "/api/documents",
+        files={"file": ("vpn.txt", b"Install VPN.", "text/plain")},
+        data={"department": "IT"}
+    )
+
+    assert upload.status_code == 201
+
+    document_id = upload.json()["id"]
+
+    response = client.get(f"/api/documents/{document_id}")
+
+    assert response.status_code == 200
+    assert response.json() == upload.json()
+
+
+def test_get_document_not_found(document_client):
+
+    client, _, _ = document_client
+
+    response = client.get(
+        "/api/documents/00000000-0000-0000-0000-000000000001"
+    )
+
+    assert response.status_code == 404
+    assert response.json()["detail"] == "Document not found"

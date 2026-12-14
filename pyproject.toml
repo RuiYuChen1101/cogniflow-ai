@@ -20,7 +20,8 @@ dependencies = [
     "langchain-core",
     "pypdf",
     "spacy",
-    "scikit-learn"
+    "scikit-learn",
+    "qdrant-client"
 ]
 
 [project.optional-dependencies]
