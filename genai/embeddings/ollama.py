@@ -13,6 +13,7 @@ def embed_texts(
 
     for start in range(0, len(texts), batch_size):
 
+        # 32 Sentences in every process
         batch = texts[start:start + batch_size]
 
         inputs = [
