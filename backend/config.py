@@ -1,3 +1,5 @@
+from pathlib import Path
+
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -13,11 +15,24 @@ class Settings(BaseSettings):
 
     openai_api_key: str = ""
 
+    # PostgreSQL
+    postgres_host: str = "localhost"
+    postgres_port: int = 5432
+    postgres_db: str = "cogniflow"
+    postgres_user: str = "cogniflow"
+    postgres_password: str = "cogniflow_dev"
+
+    # Qdrant
+    qdrant_url: str = "http://localhost:6333"
+    qdrant_collection: str = "enterprise_knowledge"
+
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",
         extra="ignore"
     )
+    
+    upload_dir: Path = Path("data/uploads")
 
 
 settings = Settings()

@@ -13,7 +13,16 @@ dependencies = [
     "fastapi",
     "uvicorn",
     "httpx",
-    "pydantic-settings"
+    "pydantic-settings",
+    "sqlalchemy>=2.0,<3.0",
+    "psycopg[binary]>=3.0,<4.0",
+    "python-multipart",
+    "langchain-core",
+    "pypdf",
+    "spacy",
+    "scikit-learn",
+    "qdrant-client",
+    "alembic>=1.13,<2.0"
 ]
 
 [project.optional-dependencies]
