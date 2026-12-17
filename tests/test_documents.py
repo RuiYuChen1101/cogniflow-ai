@@ -182,3 +182,218 @@ def test_get_document_not_found(document_client):
 
     assert response.status_code == 404
     assert response.json()["detail"] == "Document not found"
+
+def test_delete_document(document_client, monkeypatch):
+
+    client, engine, upload_dir = document_client
+
+    upload = client.post(
+        "/api/documents",
+        files={"file": ("vpn.txt", b"VPN guide")},
+        data={"department": "IT"}
+    )
+
+    assert upload.status_code == 201
+
+    document_id = UUID(upload.json()["id"])
+
+    with Session(engine) as db:
+        document = db.get(Document, document_id)
+        document.status = "indexed"
+        db.commit()
+
+    mock_client = Mock()
+    mock_client.collection_exists.return_value = True
+
+    mock_delete = Mock()
+
+    monkeypatch.setattr(
+        "backend.documents.get_qdrant_client",
+        Mock(return_value=mock_client)
+    )
+
+    monkeypatch.setattr(
+        "backend.documents.delete_document_points",
+        mock_delete
+    )
+
+    response = client.delete(
+        f"/api/documents/{document_id}"
+    )
+
+    assert response.status_code == 204
+
+    mock_delete.assert_called_once_with(
+        mock_client,
+        document_id
+    )
+
+    mock_client.close.assert_called_once()
+
+    with Session(engine) as db:
+        assert db.get(Document, document_id) is None
+
+    assert not (upload_dir / f"{document_id}.txt").exists()
+
+def test_delete_processing_document(document_client):
+
+    client, engine, _ = document_client
+
+    upload = client.post(
+        "/api/documents",
+        files={"file": ("vpn.txt", b"VPN guide")},
+        data={"department": "IT"}
+    )
+
+    assert upload.status_code == 201
+
+    document_id = UUID(upload.json()["id"])
+
+    with Session(engine) as db:
+        document = db.get(Document, document_id)
+        document.status = "processing"
+        db.commit()
+
+    response = client.delete(
+        f"/api/documents/{document_id}"
+    )
+
+    assert response.status_code == 409
+
+def test_delete_document_not_found(document_client):
+
+    client, _, _ = document_client
+
+    response = client.delete(
+        "/api/documents/"
+        "00000000-0000-0000-0000-000000000001"
+    )
+
+    assert response.status_code == 404
+
+def test_delete_document_failure(document_client, monkeypatch):
+
+    client, engine, upload_dir = document_client
+
+    upload = client.post(
+        "/api/documents",
+        files={"file": ("vpn.txt", b"VPN guide")},
+        data={"department": "IT"}
+    )
+
+    assert upload.status_code == 201
+
+    document_id = UUID(upload.json()["id"])
+
+    with Session(engine) as db:
+        document = db.get(Document, document_id)
+        document.status = "indexed"
+        db.commit()
+
+    monkeypatch.setattr(
+        "backend.documents.get_qdrant_client",
+        Mock(side_effect=RuntimeError("Qdrant unavailable"))
+    )
+
+    response = client.delete(
+        f"/api/documents/{document_id}"
+    )
+
+    assert response.status_code == 503
+
+    with Session(engine) as db:
+        document = db.get(Document, document_id)
+
+        assert document is not None
+        assert document.status == "deleting"
+
+    assert (upload_dir / f"{document_id}.txt").exists()
+
+def test_list_documents(document_client):
+
+    client, _, _ = document_client
+
+    for department in ["IT", "HR"]:
+
+        upload = client.post(
+            "/api/documents",
+            files={"file": ("guide.txt", b"Company guide")},
+            data={"department": department}
+        )
+
+        assert upload.status_code == 201
+
+    response = client.get("/api/documents")
+
+    assert response.status_code == 200
+    assert len(response.json()) == 2
+
+    assert {
+        document["department"]
+        for document in response.json()
+    } == {"IT", "HR"}
+
+def test_list_documents_by_department(document_client):
+
+    client, _, _ = document_client
+
+    for department in ["IT", "HR"]:
+
+        upload = client.post(
+            "/api/documents",
+            files={"file": ("guide.txt", b"Company guide")},
+            data={"department": department}
+        )
+
+        assert upload.status_code == 201
+
+    response = client.get(
+        "/api/documents?department=IT"
+    )
+
+    assert response.status_code == 200
+    assert len(response.json()) == 1
+    assert response.json()[0]["department"] == "IT"
+
+def test_list_documents_pagination(document_client):
+
+    client, _, _ = document_client
+
+    for i in range(3):
+
+        upload = client.post(
+            "/api/documents",
+            files={
+                "file": (
+                    f"document_{i}.txt",
+                    f"Document content {i}".encode()
+                )
+            },
+            data={"department": "IT"}
+        )
+
+        assert upload.status_code == 201
+
+    first = client.get(
+        "/api/documents?limit=2&offset=0"
+    )
+
+    second = client.get(
+        "/api/documents?limit=2&offset=2"
+    )
+
+    assert first.status_code == 200
+    assert second.status_code == 200
+
+    assert len(first.json()) == 2
+    assert len(second.json()) == 1
+
+    first_ids = {
+        document["id"] for document in first.json()
+    }
+
+    second_ids = {
+        document["id"] for document in second.json()
+    }
+
+    assert first_ids.isdisjoint(second_ids)

@@ -25,7 +25,6 @@ def process_document(document_id: UUID) -> int:
         if document.status not in {"pending", "failed"}:
             raise ValueError("Document cannot be processed")
 
-        # Change status Processing
         document.status = "processing"
         db.commit()
 

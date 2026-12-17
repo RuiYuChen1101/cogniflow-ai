@@ -14,7 +14,8 @@ def test_create_document():
 
         document = Document(
             filename="vpn_guide.txt",
-            department="IT"
+            department="IT",
+            file_hash="a" * 64
         )
 
         db.add(document)

@@ -5,6 +5,7 @@ from genai.embeddings.ollama import embed_texts
 from genai.ingestion.hybrid_chunker import hybrid_chunk_documents
 from genai.ingestion.loader import load_document
 from genai.vectorstore.qdrant import (
+    delete_stale_document_points,
     ensure_collection,
     get_qdrant_client,
     upsert_chunks,
@@ -45,6 +46,12 @@ def ingest_document(
             document_id,
             filename,
             department
+        )
+
+        delete_stale_document_points(
+            client,
+            document_id,
+            count
         )
 
         return count

@@ -21,7 +21,8 @@ dependencies = [
     "pypdf",
     "spacy",
     "scikit-learn",
-    "qdrant-client"
+    "qdrant-client",
+    "alembic>=1.13,<2.0"
 ]
 
 [project.optional-dependencies]

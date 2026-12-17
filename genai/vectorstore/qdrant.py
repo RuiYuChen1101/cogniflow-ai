@@ -2,16 +2,26 @@ from uuid import UUID, uuid5
 
 from langchain_core.documents import Document
 from qdrant_client import QdrantClient
-from qdrant_client.models import Distance, PointStruct, VectorParams
+from qdrant_client.models import (
+    Distance,
+    FieldCondition,
+    Filter,
+    FilterSelector,
+    MatchValue,
+    PointStruct,
+    Range,
+    VectorParams,
+)
 
 from backend.config import settings
 
 
+# Qdrant Client
 def get_qdrant_client() -> QdrantClient:
 
     return QdrantClient(url=settings.qdrant_url)
 
-
+# Create Client
 def ensure_collection(client: QdrantClient) -> None:
 
     if not client.collection_exists(
@@ -26,7 +36,7 @@ def ensure_collection(client: QdrantClient) -> None:
             )
         )
 
-
+# Create Point and Upload to Qdrant
 def upsert_chunks(
     client: QdrantClient,
     chunks: list[Document],
@@ -74,3 +84,53 @@ def upsert_chunks(
     )
 
     return len(points)
+
+# Delete Document
+def delete_document_points(client: QdrantClient, document_id: UUID) -> None:
+
+    document_filter = Filter(
+        must=[
+            FieldCondition(
+                key="document_id",
+                match=MatchValue(
+                    value=str(document_id)
+                )
+            )
+        ]
+    )
+
+    client.delete(
+        collection_name=settings.qdrant_collection,
+        points_selector=FilterSelector(
+            filter=document_filter
+        ),
+        wait=True
+    )
+
+# Delete Document Remain Points 
+def delete_stale_document_points(
+    client: QdrantClient,
+    document_id: UUID,
+    chunk_count: int
+) -> None:
+
+    client.delete(
+        collection_name=settings.qdrant_collection,
+        points_selector=FilterSelector(
+            filter=Filter(
+                must=[
+                    FieldCondition(
+                        key="document_id",
+                        match=MatchValue(
+                            value=str(document_id)
+                        )
+                    ),
+                    FieldCondition(
+                        key="chunk_index",
+                        range=Range(gte=chunk_count)
+                    )
+                ]
+            )
+        ),
+        wait=True
+    )

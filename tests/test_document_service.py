@@ -38,7 +38,8 @@ def service_db(tmp_path, monkeypatch):
             id=document_id,
             filename="vpn_guide.pdf",
             department="IT",
-            status="pending"
+            status="pending",
+            file_hash="a" * 64
         )
 
         db.add(document)
