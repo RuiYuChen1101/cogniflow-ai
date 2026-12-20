@@ -7,9 +7,11 @@ from qdrant_client.models import (
     FieldCondition,
     Filter,
     FilterSelector,
+    MatchAny,
     MatchValue,
     PointStruct,
     Range,
+    ScoredPoint,
     VectorParams,
 )
 
@@ -134,3 +136,57 @@ def delete_stale_document_points(
         ),
         wait=True
     )
+
+# Search chunks
+def search_chunks(
+    client: QdrantClient,
+    query_vector: list[float],
+    limit: int = 5,
+    department: str | None = None,
+    document_ids: list[UUID] | None = None
+) -> list[ScoredPoint]:
+
+    if document_ids is not None and not document_ids:
+        return []
+
+    if not client.collection_exists(
+        settings.qdrant_collection
+    ):
+        return []
+
+    conditions = []
+
+    if department is not None:
+        conditions.append(
+            FieldCondition(
+                key="department",
+                match=MatchValue(value=department)
+            )
+        )
+
+    if document_ids is not None:
+        conditions.append(
+            FieldCondition(
+                key="document_id",
+                match=MatchAny(
+                    any=[str(doc_id) for doc_id in document_ids]
+                )
+            )
+        )
+
+    query_filter = (
+        Filter(must=conditions)
+        if conditions
+        else None
+    )
+
+    results = client.query_points(
+        collection_name=settings.qdrant_collection,
+        query=query_vector,
+        query_filter=query_filter,
+        limit=limit,
+        with_payload=True,
+        with_vectors=False
+    )
+
+    return results.points

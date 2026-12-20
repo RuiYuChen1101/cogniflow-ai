@@ -7,6 +7,7 @@ class LLMProvider(ABC):
     def generate(
         self,
         prompt: str,
-        system_prompt: str | None = None
+        system_prompt: str | None = None,
+        response_format: dict | None = None
     ) -> str:
         pass

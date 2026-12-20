@@ -16,7 +16,8 @@ class OllamaProvider(LLMProvider):
     def generate(
         self,
         prompt: str,
-        system_prompt: str | None = None
+        system_prompt: str | None = None,
+        response_format: dict | None = None
     ) -> str:
 
         messages = []
@@ -32,14 +33,19 @@ class OllamaProvider(LLMProvider):
             "content": prompt
         })
 
+        payload = {
+            "model": self.model,
+            "messages": messages,
+            "stream": False,
+            "think": False
+        }
+
+        if response_format is not None:
+            payload["format"] = response_format
+
         response = httpx.post(
             f"{self.base_url}/api/chat",
-            json={
-                "model": self.model,
-                "messages": messages,
-                "stream": False,
-                "think": False
-            },
+            json=payload,
             timeout=120.0
         )
 
