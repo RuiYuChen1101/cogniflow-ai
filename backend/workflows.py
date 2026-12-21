@@ -1,0 +1,187 @@
+from threading import Lock
+from typing import Literal
+from uuid import UUID, uuid4
+
+import httpx
+from fastapi import APIRouter, HTTPException
+from langgraph.types import Command
+from pydantic import BaseModel, ConfigDict, Field, StrictBool
+from qdrant_client.http.exceptions import (
+    ResponseHandlingException,
+    UnexpectedResponse,
+)
+from sqlalchemy.exc import SQLAlchemyError
+
+from backend.rag_service import RAGResult
+from backend.workflow import build_workflow
+
+router = APIRouter(
+    prefix="/api/workflows",
+    tags=["Workflows"]
+)
+
+workflow = build_workflow()
+
+resume_lock = Lock()
+
+# Request models
+class WorkflowRequest(BaseModel):
+
+    model_config = ConfigDict(
+        str_strip_whitespace=True,
+        extra="forbid"
+    )
+
+    question: str = Field(
+        min_length=1,
+        max_length=2000
+    )
+
+    department: str | None = Field(
+        default= None,
+        min_length=1,
+        max_length=100
+    )
+
+    top_k: int = Field(
+        default=3,
+        ge=1,
+        le=10
+    )
+
+
+class ResumeRequest(BaseModel):
+
+    model_config = ConfigDict(extra="forbid")
+
+    approved: StrictBool
+
+
+# Response model
+class WorkflowResponse(RAGResult):
+
+    thread_id: UUID
+
+    status: Literal[
+        "answered",
+        "waiting_confirmation",
+        "ticket_requested",
+        "declined"
+    ]
+
+    confirmation_message: str | None = None
+
+
+# Convert LangGraph result into API response
+def build_response(
+    thread_id: UUID,
+    result: dict
+) -> WorkflowResponse:
+
+    interrupts = result.get("__interrupt__")
+
+    return WorkflowResponse(
+        thread_id=thread_id,
+
+        # RAGResult format
+        answer=result["answer"],
+        answerable=result["answerable"],
+        sources=result["sources"],
+        
+        status=(
+            "waiting_confirmation"
+            if interrupts
+            else result["status"]
+        ),
+        confirmation_message=(
+            interrupts[0].value["question"]
+            if interrupts
+            else None
+        )
+    )
+
+
+# Start workflow
+@router.post("", response_model=WorkflowResponse)
+def start_workflow(request: WorkflowRequest):
+
+    thread_id = uuid4()
+
+    config = {
+        "configurable": {
+            "thread_id": str(thread_id)
+        }
+    }
+
+    try:
+
+        result = workflow.invoke(
+            request.model_dump(),
+            config=config
+        )
+
+    except httpx.TimeoutException as error:
+
+        raise HTTPException(
+            status_code=504,
+            detail="AI service timeout"
+        ) from error
+
+    except (httpx.HTTPError, ValueError) as error:
+
+        raise HTTPException(
+            status_code=502,
+            detail="RAG request failed"
+        ) from error
+
+    except (
+        SQLAlchemyError,
+        ResponseHandlingException,
+        UnexpectedResponse
+    ) as error:
+
+        raise HTTPException(
+            status_code=503,
+            detail="Database unavailable"
+        ) from error
+
+    return build_response(thread_id, result)
+
+
+# Resume workflow
+@router.post("/{thread_id}/resume", response_model=WorkflowResponse)
+def resume_workflow(
+    thread_id: UUID,
+    request: ResumeRequest
+):
+
+    config = {
+        "configurable": {
+            "thread_id": str(thread_id)
+        }
+    }
+
+    with resume_lock:
+
+        snapshot = workflow.get_state(config)
+
+        if not snapshot.values:
+
+            raise HTTPException(
+                status_code=404,
+                detail="Workflow not found"
+            )
+
+        if "confirm" not in snapshot.next:
+
+            raise HTTPException(
+                status_code=409,
+                detail="Workflow is not waiting for confirmation"
+            )
+
+        result = workflow.invoke(
+            Command(resume=request.approved),
+            config=config
+        )
+
+    return build_response(thread_id, result)

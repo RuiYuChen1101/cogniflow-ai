@@ -6,6 +6,7 @@ from pydantic import BaseModel, Field
 
 from backend.documents import router as documents_router
 from backend.rag import router as rag_router
+from backend.workflows import router as workflows_router
 from genai.llm.base import LLMProvider
 from genai.llm.factory import get_llm_provider
 from genai.prompts.templates import SYSTEM_PROMPT
@@ -17,6 +18,7 @@ app = FastAPI(
 )
 app.include_router(documents_router)
 app.include_router(rag_router)
+app.include_router(workflows_router)
 
 class ChatRequest(BaseModel):
     message: str = Field(min_length=1, max_length=4000)
