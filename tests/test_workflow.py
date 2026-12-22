@@ -1,0 +1,247 @@
+from unittest.mock import patch
+from uuid import uuid4
+
+import httpx
+import pytest
+from fastapi.testclient import TestClient
+from langgraph.types import Command
+from sqlalchemy.exc import SQLAlchemyError
+
+from backend.main import app
+from backend.rag_service import RAGResult
+from backend.workflow import build_workflow
+from backend.workflows import get_workflow
+
+URL = "/api/workflows"
+
+
+@pytest.fixture
+def rag():
+    with (
+        patch("backend.workflow.SessionLocal"),
+        patch("backend.workflow.get_llm_provider"),
+        patch("backend.workflow.generate_rag_answer") as mock,
+    ):
+        mock.return_value = RAGResult(
+            answer="Unknown",
+            answerable=False,
+            sources=[],
+        )
+        yield mock
+
+
+@pytest.fixture
+def client(rag):
+
+    graph = build_workflow()
+
+    with (
+        patch.dict(
+            app.dependency_overrides,
+            {get_workflow: lambda: graph}
+        ),
+        TestClient(app) as test_client,
+    ):
+        yield test_client
+        
+
+@pytest.mark.parametrize(
+    "approved, expected",
+    [
+        (True, "ticket_requested"),
+        (False, "declined"),
+    ],
+)
+def test_interrupt_and_resume(rag, approved, expected):
+
+    graph = build_workflow()
+
+    config = {
+        "configurable": {
+            "thread_id": str(uuid4())
+        }
+    }
+
+    state = {
+        "question": "Vacation days?",
+        "department": "IT",
+        "top_k": 2,
+    }
+
+    paused = graph.invoke(state, config=config)
+
+    assert paused["__interrupt__"][0].value["answer"] == "Unknown"
+
+    snapshot = graph.get_state(config)
+
+    assert snapshot.next == ("confirm",)
+    assert snapshot.values["question"] == state["question"]
+    assert snapshot.values["answerable"] is False
+
+    assert rag.call_args.kwargs["department"] == "IT"
+    assert rag.call_args.kwargs["top_k"] == 2
+
+    result = graph.invoke(
+        Command(resume=approved),
+        config=config,
+    )
+
+    assert result["status"] == expected
+    assert graph.get_state(config).next == ()
+
+    rag.assert_called_once()
+
+
+@pytest.mark.parametrize(
+    "fields",
+    [
+        {},
+        {"department": None},
+    ],
+)
+def test_answered(client, rag, chunks, fields):
+
+    source = chunks[1]
+
+    rag.return_value = RAGResult(
+        answer="12 characters",
+        answerable=True,
+        sources=[source],
+    )
+
+    response = client.post(
+        URL,
+        json={
+            "question": "Password length?",
+            **fields,
+        },
+    )
+
+    assert response.status_code == 200
+
+    data = response.json()
+
+    assert data["status"] == "answered"
+    assert data["answerable"] is True
+    assert data["answer"] == "12 characters"
+
+    assert data["sources"] == [
+        source.model_dump(mode="json")
+    ]
+
+    assert data["confirmation_message"] is None
+
+    assert rag.call_args.kwargs["department"] is None
+    assert rag.call_args.kwargs["top_k"] == 3
+
+    path = f"{URL}/{data['thread_id']}/resume"
+
+    assert client.post(
+        path,
+        json={"approved": True},
+    ).status_code == 409
+
+
+@pytest.mark.parametrize(
+    "approved, expected",
+    [
+        (True, "ticket_requested"),
+        (False, "declined"),
+    ],
+)
+def test_confirmation_api(client, rag, approved, expected):
+
+    start = client.post(
+        URL,
+        json={"question": "Vacation days?"},
+    )
+
+    assert start.status_code == 200
+
+    data = start.json()
+
+    assert data["status"] == "waiting_confirmation"
+    assert data["confirmation_message"]
+    assert data["sources"] == []
+
+    path = f"{URL}/{data['thread_id']}/resume"
+
+    assert client.post(
+        path,
+        json={"approved": "false"},
+    ).status_code == 422
+
+    response = client.post(
+        path,
+        json={"approved": approved},
+    )
+
+    assert response.status_code == 200
+
+    result = response.json()
+
+    assert result["thread_id"] == data["thread_id"]
+    assert result["status"] == expected
+    assert result["confirmation_message"] is None
+
+    assert client.post(
+        path,
+        json={"approved": approved},
+    ).status_code == 409
+
+    rag.assert_called_once()
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {},
+        {"question": "   "},
+        {"question": "VPN?", "top_k": 0},
+        {"question": "VPN?", "top_k": 11},
+    ],
+)
+def test_invalid_request(client, rag, body):
+
+    response = client.post(URL, json=body)
+
+    assert response.status_code == 422
+
+    rag.assert_not_called()
+
+
+def test_unknown_thread(client):
+
+    response = client.post(
+        f"{URL}/{uuid4()}/resume",
+        json={"approved": True},
+    )
+
+    assert response.status_code == 404
+
+    response = client.post(
+        f"{URL}/bad-id/resume",
+        json={"approved": True},
+    )
+
+    assert response.status_code == 422
+
+
+@pytest.mark.parametrize(
+    "error, code",
+    [
+        (ValueError("Invalid response"), 502),
+        (SQLAlchemyError("Database unavailable"), 503),
+        (httpx.ReadTimeout("Timeout"), 504),
+    ],
+)
+def test_service_errors(client, rag, error, code):
+
+    rag.side_effect = error
+
+    response = client.post(
+        URL,
+        json={"question": "VPN?"},
+    )
+
+    assert response.status_code == code
