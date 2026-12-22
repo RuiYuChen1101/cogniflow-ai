@@ -75,7 +75,10 @@ def confirm(state: SupportState):
     }
 
 
-def build_workflow():
+def build_workflow(checkpointer=None):
+
+    if checkpointer is None:
+        checkpointer= InMemorySaver()
 
     graph = StateGraph(SupportState)
 
@@ -94,4 +97,4 @@ def build_workflow():
 
     graph.add_edge("confirm", END)
 
-    return graph.compile( checkpointer=InMemorySaver())
+    return graph.compile( checkpointer=checkpointer)

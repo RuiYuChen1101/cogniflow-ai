@@ -1,10 +1,12 @@
 from threading import Lock
-from typing import Literal
+from typing import Annotated, Literal
 from uuid import UUID, uuid4
 
 import httpx
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
+from langgraph.graph.state import CompiledStateGraph
 from langgraph.types import Command
+from psycopg import Error as PsycopgError
 from pydantic import BaseModel, ConfigDict, Field, StrictBool
 from qdrant_client.http.exceptions import (
     ResponseHandlingException,
@@ -12,6 +14,7 @@ from qdrant_client.http.exceptions import (
 )
 from sqlalchemy.exc import SQLAlchemyError
 
+from backend.checkpoints import open_checkpointer
 from backend.rag_service import RAGResult
 from backend.workflow import build_workflow
 
@@ -20,9 +23,33 @@ router = APIRouter(
     tags=["Workflows"]
 )
 
-workflow = build_workflow()
 
 resume_lock = Lock()
+
+
+def get_workflow():
+
+    try:
+
+        with open_checkpointer() as saver:
+
+            yield build_workflow(
+                checkpointer=saver
+            )
+
+    except PsycopgError as error:
+
+        raise HTTPException(
+            status_code=503,
+            detail="Checkpoint database unavailable"
+        ) from error
+
+
+WorkflowDep = Annotated[
+    CompiledStateGraph,
+    Depends(get_workflow)
+]
+
 
 # Request models
 class WorkflowRequest(BaseModel):
@@ -93,6 +120,7 @@ def build_response(
             if interrupts
             else result["status"]
         ),
+
         confirmation_message=(
             interrupts[0].value["question"]
             if interrupts
@@ -103,7 +131,7 @@ def build_response(
 
 # Start workflow
 @router.post("", response_model=WorkflowResponse)
-def start_workflow(request: WorkflowRequest):
+def start_workflow(request: WorkflowRequest, workflow: WorkflowDep):
 
     thread_id = uuid4()
 
@@ -152,7 +180,8 @@ def start_workflow(request: WorkflowRequest):
 @router.post("/{thread_id}/resume", response_model=WorkflowResponse)
 def resume_workflow(
     thread_id: UUID,
-    request: ResumeRequest
+    request: ResumeRequest,
+    workflow: WorkflowDep
 ):
 
     config = {

@@ -10,6 +10,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from backend.main import app
 from backend.rag_service import RAGResult
 from backend.workflow import build_workflow
+from backend.workflows import get_workflow
 
 URL = "/api/workflows"
 
@@ -31,12 +32,18 @@ def rag():
 
 @pytest.fixture
 def client(rag):
+
+    graph = build_workflow()
+
     with (
-        patch("backend.workflows.workflow", build_workflow()),
+        patch.dict(
+            app.dependency_overrides,
+            {get_workflow: lambda: graph}
+        ),
         TestClient(app) as test_client,
     ):
         yield test_client
-
+        
 
 @pytest.mark.parametrize(
     "approved, expected",
