@@ -53,3 +53,47 @@ class Document(Base):
         String(64),
         nullable=False
     )
+
+
+class Ticket(Base):
+
+    __tablename__ = "tickets"
+
+    id: Mapped[UUID] = mapped_column(
+        Uuid,
+        primary_key=True,
+        default=uuid4
+    )
+
+    thread_id: Mapped[UUID] = mapped_column(
+        Uuid,
+        unique=True,
+        nullable=False
+    )
+
+    question: Mapped[str] = mapped_column(
+        String(2000),
+        nullable=False
+    )
+
+    department: Mapped[str | None] = mapped_column(
+        String(100),
+        nullable=True
+    )
+
+    status: Mapped[str] = mapped_column(
+        String(20),
+        server_default="open",
+        nullable=False
+    )
+
+    resolution: Mapped[str | None] = mapped_column(
+        String,
+        nullable=True
+    )
+
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+        nullable=False
+    )

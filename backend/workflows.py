@@ -37,6 +37,13 @@ def get_workflow():
                 checkpointer=saver
             )
 
+    except SQLAlchemyError as error:
+
+        raise HTTPException(
+            status_code=503,
+            detail="Ticket database unavailable"
+        ) from error
+    
     except PsycopgError as error:
 
         raise HTTPException(
@@ -96,6 +103,8 @@ class WorkflowResponse(RAGResult):
         "declined"
     ]
 
+    ticket_id: UUID | None = None
+    
     confirmation_message: str | None = None
 
 
@@ -114,6 +123,8 @@ def build_response(
         answer=result["answer"],
         answerable=result["answerable"],
         sources=result["sources"],
+
+        ticket_id=result.get("ticket_id"),
         
         status=(
             "waiting_confirmation"
