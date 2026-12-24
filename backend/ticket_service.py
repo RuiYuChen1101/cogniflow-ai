@@ -5,7 +5,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from backend.database import SessionLocal
-from backend.models import Ticket
+from backend.models import OutboxEvent, Ticket
 
 
 # Insert a ticket with unique thread id
@@ -36,9 +36,22 @@ def create_ticket(
                 Ticket.thread_id == thread_id
             )
 
-            ticket_id = db.execute(query).scalar_one()
+            return db.execute(query).scalar_one()
 
-        return ticket_id
+        event = OutboxEvent(
+            ticket_id=ticket_id,
+            event_type="ticket.created",
+            payload={
+                "ticket_id": str(ticket_id),
+                "question": question,
+                "department": None,
+                "status": "open",
+            },
+        )
+
+        db.add(event)
+
+    return ticket_id
 
 
 class TicketStatusConflict(Exception):

@@ -10,7 +10,7 @@ from sqlalchemy.pool import StaticPool
 from backend import ticket_service
 from backend.database import get_db
 from backend.main import app
-from backend.models import Ticket
+from backend.models import OutboxEvent, Ticket
 
 URL = "/api/tickets"
 
@@ -26,6 +26,7 @@ def sessions(monkeypatch):
     )
 
     Ticket.__table__.create(engine)
+    OutboxEvent.__table__.create(engine)
 
     factory = sessionmaker(
         bind=engine,
@@ -300,6 +301,7 @@ def test_bad_query(client, query):
         ("invalid", 422),
     ],
 )
+
 def test_bad_id(client, ticket_id, code):
 
     url = f"{URL}/{ticket_id}"
@@ -320,3 +322,37 @@ def test_bad_id(client, ticket_id, code):
     assert client.post(
         url + "/close"
     ).status_code == code
+
+def test_ticket_created_event(sessions):
+
+    thread_id = uuid4()
+
+    ticket_id = ticket_service.create_ticket(
+        thread_id,
+        "VPN?",
+    )
+
+    duplicate_id = ticket_service.create_ticket(
+        thread_id,
+        "VPN?",
+    )
+
+    assert ticket_id == duplicate_id
+
+    with sessions() as db:
+
+        event = db.scalars(
+            select(OutboxEvent)
+        ).one()
+
+        assert event.ticket_id == ticket_id
+        assert event.event_type == "ticket.created"
+        assert event.status == "pending"
+        assert event.attempts == 0
+
+        assert event.payload == {
+            "ticket_id": str(ticket_id),
+            "question": "VPN?",
+            "department": None,
+            "status": "open",
+        }

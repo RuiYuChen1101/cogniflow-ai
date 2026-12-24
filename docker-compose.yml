@@ -31,6 +31,28 @@ services:
     volumes:
       - qdrant_data:/qdrant/storage
 
+  n8n:
+    image: docker.n8n.io/n8nio/n8n:latest
+
+    ports:
+      - "127.0.0.1:5678:5678"
+
+    environment:
+      TZ: Europe/Madrid
+      GENERIC_TIMEZONE: Europe/Madrid
+      N8N_ENFORCE_SETTINGS_FILE_PERMISSIONS: "true"
+      N8N_DIAGNOSTICS_ENABLED: "false"
+
+    volumes:
+      - n8n_data:/home/node/.n8n
+
+  mailpit:
+    image: axllent/mailpit:latest
+
+    ports:
+      - "127.0.0.1:8025:8025"
+
 volumes:
   postgres_data:
   qdrant_data:
+  n8n_data:

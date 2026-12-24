@@ -1,6 +1,7 @@
 from datetime import datetime
 from uuid import UUID, uuid4
 
+import sqlalchemy as sa
 from sqlalchemy import DateTime, String, UniqueConstraint, Uuid, func
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
@@ -96,4 +97,67 @@ class Ticket(Base):
         DateTime(timezone=True),
         server_default=func.now(),
         nullable=False
+    )
+
+
+class OutboxEvent(Base):
+
+    __tablename__ = "outbox_events"
+
+    __table_args__ = (
+        sa.UniqueConstraint(
+            "ticket_id",
+            "event_type",
+            name="uq_outbox_ticket_event",
+        ),
+        sa.Index(
+            "ix_outbox_due",
+            "status",
+            "available_at",
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(
+        sa.Uuid,
+        primary_key=True,
+        default=uuid4,
+    )
+
+    ticket_id: Mapped[UUID] = mapped_column(
+        sa.ForeignKey("tickets.id"),
+    )
+
+    event_type: Mapped[str] = mapped_column(
+        sa.String(50),
+    )
+
+    payload: Mapped[dict] = mapped_column(
+        sa.JSON,
+    )
+
+    status: Mapped[str] = mapped_column(
+        sa.String(20),
+        server_default="pending",
+    )
+
+    attempts: Mapped[int] = mapped_column(
+        server_default="0",
+    )
+
+    available_at: Mapped[datetime] = mapped_column(
+        sa.DateTime(timezone=True),
+        server_default=sa.func.now(),
+    )
+
+    created_at: Mapped[datetime] = mapped_column(
+        sa.DateTime(timezone=True),
+        server_default=sa.func.now(),
+    )
+
+    sent_at: Mapped[datetime | None] = mapped_column(
+        sa.DateTime(timezone=True),
+    )
+
+    last_error: Mapped[str | None] = mapped_column(
+        sa.Text,
     )
