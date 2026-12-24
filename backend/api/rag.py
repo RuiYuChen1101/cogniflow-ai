@@ -11,8 +11,8 @@ from qdrant_client.http.exceptions import (
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
-from backend.database import get_db
-from backend.rag_service import RAGResult, generate_rag_answer
+from backend.db.database import get_db
+from backend.services.rag_service import RAGResult, generate_rag_answer
 from genai.llm.base import LLMProvider
 from genai.llm.factory import get_llm_provider
 

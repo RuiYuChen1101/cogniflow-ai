@@ -1,7 +1,7 @@
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from backend.models import Document
+from backend.db.models import Document
 from genai.retrieval.models import RetrievedChunk
 from genai.retrieval.retriever import retrieve_chunks
 

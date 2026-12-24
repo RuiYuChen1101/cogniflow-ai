@@ -14,9 +14,9 @@ from qdrant_client.http.exceptions import (
 )
 from sqlalchemy.exc import SQLAlchemyError
 
-from backend.checkpoints import open_checkpointer
-from backend.rag_service import RAGResult
-from backend.workflow import build_workflow
+from backend.db.checkpoints import open_checkpointer
+from backend.services.rag_service import RAGResult
+from backend.workflows.support_workflow import build_workflow
 
 router = APIRouter(
     prefix="/api/workflows",

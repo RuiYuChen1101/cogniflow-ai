@@ -7,9 +7,9 @@ import pytest
 from sqlalchemy import create_engine, select
 from sqlalchemy.orm import sessionmaker
 
-from backend import notification_worker as worker
-from backend import ticket_service
-from backend.models import OutboxEvent, Ticket
+from backend.db.models import OutboxEvent, Ticket
+from backend.services import ticket_service
+from backend.workers import notification_worker as worker
 
 
 @pytest.fixture

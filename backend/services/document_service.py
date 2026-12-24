@@ -1,9 +1,9 @@
 from pathlib import Path
 from uuid import UUID
 
-from backend.config import settings
-from backend.database import SessionLocal
-from backend.models import Document
+from backend.core.config import settings
+from backend.db.database import SessionLocal
+from backend.db.models import Document
 from genai.ingestion.pipeline import ingest_document
 
 

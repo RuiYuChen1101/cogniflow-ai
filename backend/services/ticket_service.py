@@ -4,8 +4,8 @@ from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
-from backend.database import SessionLocal
-from backend.models import OutboxEvent, Ticket
+from backend.db.database import SessionLocal
+from backend.db.models import OutboxEvent, Ticket
 
 
 # Insert a ticket with unique thread id

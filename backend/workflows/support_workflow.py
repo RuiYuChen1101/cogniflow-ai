@@ -6,9 +6,9 @@ from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.graph import END, START, StateGraph
 from langgraph.types import interrupt
 
-from backend.database import SessionLocal
-from backend.rag_service import generate_rag_answer
-from backend.ticket_service import create_ticket
+from backend.db.database import SessionLocal
+from backend.services.rag_service import generate_rag_answer
+from backend.services.ticket_service import create_ticket
 from genai.llm.factory import get_llm_provider
 
 

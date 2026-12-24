@@ -1,7 +1,7 @@
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
-from backend.retrieval_service import retrieve_indexed_chunks
+from backend.services.retrieval_service import retrieve_indexed_chunks
 from genai.llm.base import LLMProvider
 from genai.llm.schemas import RAGGeneration
 from genai.prompts.rag import build_rag_prompt

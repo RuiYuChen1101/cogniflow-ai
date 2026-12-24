@@ -7,10 +7,10 @@ from sqlalchemy import create_engine, select
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
-from backend import ticket_service
-from backend.database import get_db
+from backend.db.database import get_db
+from backend.db.models import OutboxEvent, Ticket
 from backend.main import app
-from backend.models import OutboxEvent, Ticket
+from backend.services import ticket_service
 
 URL = "/api/tickets"
 

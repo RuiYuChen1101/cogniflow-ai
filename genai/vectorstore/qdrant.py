@@ -15,7 +15,7 @@ from qdrant_client.models import (
     VectorParams,
 )
 
-from backend.config import settings
+from backend.core.config import settings
 
 
 # Qdrant Client

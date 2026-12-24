@@ -1,4 +1,4 @@
-from backend.config import settings
+from backend.core.config import settings
 from genai.llm.base import LLMProvider
 from genai.llm.ollama import OllamaProvider
 

@@ -5,9 +5,9 @@ from uuid import UUID
 from qdrant_client.models import FieldCondition, Filter, MatchValue
 from sqlalchemy import select
 
-from backend.config import settings
-from backend.database import SessionLocal
-from backend.models import Document
+from backend.core.config import settings
+from backend.db.database import SessionLocal
+from backend.db.models import Document
 from genai.vectorstore.qdrant import (
     delete_document_points,
     get_qdrant_client,

@@ -4,7 +4,7 @@ import pytest
 from qdrant_client import QdrantClient
 from qdrant_client.models import Distance, PointStruct, VectorParams
 
-from backend.config import settings
+from backend.core.config import settings
 from genai.vectorstore.qdrant import search_chunks
 
 

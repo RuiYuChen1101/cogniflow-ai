@@ -6,7 +6,7 @@ from fastapi.testclient import TestClient
 from qdrant_client.http.exceptions import ResponseHandlingException
 from sqlalchemy.exc import SQLAlchemyError
 
-from backend.database import get_db
+from backend.db.database import get_db
 from backend.main import app
 from genai.llm.factory import get_llm_provider
 
@@ -44,7 +44,7 @@ def test_success(api, chunks):
     )
 
     with patch(
-        "backend.rag_service.retrieve_indexed_chunks",
+        "backend.services.rag_service.retrieve_indexed_chunks",
         return_value=chunks
     ) as retrieve:
 
@@ -80,7 +80,7 @@ def test_no_documents(api):
     client, provider = api
 
     with patch(
-        "backend.rag_service.retrieve_indexed_chunks",
+        "backend.services.rag_service.retrieve_indexed_chunks",
         return_value=[]
     ):
 
@@ -116,7 +116,7 @@ def test_no_documents(api):
 def test_validation(api, body):
 
     with patch(
-        "backend.rag.generate_rag_answer"
+        "backend.api.rag.generate_rag_answer"
     ) as generate:
 
         response = api[0].post(
@@ -159,7 +159,7 @@ def test_validation(api, body):
 def test_failure_status(api, error, status):
 
     with patch(
-        "backend.rag.generate_rag_answer",
+        "backend.api.rag.generate_rag_answer",
         side_effect=error
     ):
 

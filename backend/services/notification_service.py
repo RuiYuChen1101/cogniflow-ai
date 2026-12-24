@@ -1,6 +1,6 @@
 import httpx
 
-from backend.config import settings
+from backend.core.config import settings
 
 
 def notify_ticket_created(

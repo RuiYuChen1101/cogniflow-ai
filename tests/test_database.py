@@ -1,7 +1,7 @@
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 
-from backend.models import Base, Document
+from backend.db.models import Base, Document
 
 
 def test_create_document():

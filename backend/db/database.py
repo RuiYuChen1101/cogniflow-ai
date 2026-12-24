@@ -3,7 +3,7 @@ from collections.abc import Iterator
 from sqlalchemy import URL, create_engine
 from sqlalchemy.orm import Session, sessionmaker
 
-from backend.config import settings
+from backend.core.config import settings
 
 database_url = URL.create(
     drivername="postgresql+psycopg",
