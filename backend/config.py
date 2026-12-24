@@ -1,5 +1,6 @@
 from pathlib import Path
 
+from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -26,6 +27,10 @@ class Settings(BaseSettings):
     qdrant_url: str = "http://localhost:6333"
     qdrant_collection: str = "enterprise_knowledge"
 
+    # n8n
+    n8n_webhook_url: str = "http://localhost:5678/webhook/ticket-created"
+    n8n_webhook_token: SecretStr = SecretStr("")
+    
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",
@@ -33,6 +38,5 @@ class Settings(BaseSettings):
     )
     
     upload_dir: Path = Path("data/uploads")
-
 
 settings = Settings()
