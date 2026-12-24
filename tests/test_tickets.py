@@ -1,0 +1,322 @@
+from datetime import UTC, datetime
+from uuid import uuid4
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import create_engine, select
+from sqlalchemy.orm import sessionmaker
+from sqlalchemy.pool import StaticPool
+
+from backend import ticket_service
+from backend.database import get_db
+from backend.main import app
+from backend.models import Ticket
+
+URL = "/api/tickets"
+
+
+# Temporary database
+@pytest.fixture
+def sessions(monkeypatch):
+
+    engine = create_engine(
+        "sqlite://",
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+    )
+
+    Ticket.__table__.create(engine)
+
+    factory = sessionmaker(
+        bind=engine,
+        expire_on_commit=False
+    )
+
+    monkeypatch.setattr(
+        ticket_service,
+        "SessionLocal",
+        factory
+    )
+
+    try:
+        yield factory
+
+    finally:
+        engine.dispose()
+
+
+# FastAPI test client
+@pytest.fixture
+def client(sessions, monkeypatch):
+
+    def test_db():
+        with sessions() as db:
+            yield db
+
+    monkeypatch.setitem(
+        app.dependency_overrides,
+        get_db,
+        test_db
+    )
+
+    with TestClient(app) as c:
+        yield c
+
+
+# Create an open ticket
+@pytest.fixture
+def path(sessions):
+
+    ticket_id = ticket_service.create_ticket(
+        uuid4(),
+        "Vacation days?"
+    )
+
+    return f"{URL}/{ticket_id}"
+
+
+# Ticket creation and idempotency
+def test_create_ticket(sessions):
+
+    thread = uuid4()
+
+    first = ticket_service.create_ticket(
+        thread,
+        "VPN?"
+    )
+
+    assert ticket_service.create_ticket(
+        thread,
+        "VPN?"
+    ) == first
+
+    assert ticket_service.create_ticket(
+        uuid4(),
+        "VPN?"
+    ) != first
+
+    with sessions() as db:
+
+        rows = db.scalars(
+            select(Ticket).where(
+                Ticket.thread_id == thread
+            )
+        ).all()
+
+        assert len(rows) == 1
+        assert rows[0].id == first
+        assert rows[0].question == "VPN?"
+        assert rows[0].status == "open"
+        assert rows[0].resolution is None
+
+
+# List, filtering and pagination
+def test_list(client, sessions):
+
+    with sessions.begin() as db:
+
+        for day, dept in [(1, "IT"), (2, "HR")]:
+
+            db.add(
+                Ticket(
+                    thread_id=uuid4(),
+                    question="Help",
+                    department=dept,
+                    created_at=datetime(
+                        2026, 1, day, tzinfo=UTC
+                    ),
+                )
+            )
+
+    rows = client.get(URL).json()
+
+    assert [
+        r["department"] for r in rows
+    ] == ["HR", "IT"]
+
+    assert client.get(
+        URL + "?limit=1&offset=1"
+    ).json() == rows[1:]
+
+    assert client.get(
+        URL + "?status=open&department=IT"
+    ).json() == rows[1:]
+
+    assert client.get(
+        URL + "?status=closed"
+    ).json() == []
+
+
+# Complete ticket lifecycle
+def test_lifecycle(client, path):
+
+    assert client.get(
+        path
+    ).json()["status"] == "open"
+
+    assert client.post(
+        path + "/start"
+    ).json()["status"] == "in_progress"
+
+    response = client.post(
+        path + "/resolve",
+        json={
+            "resolution": "  HR replied  "
+        }
+    )
+
+    assert response.status_code == 200
+    assert response.json()["status"] == "resolved"
+    assert response.json()["resolution"] == "HR replied"
+
+    closed = client.post(
+        path + "/close"
+    )
+
+    assert closed.status_code == 200
+
+    assert closed.json() == {
+        **response.json(),
+        "status": "closed"
+    }
+
+    assert client.get(path).json() == closed.json()
+
+    assert client.get(
+        URL + "?status=closed"
+    ).json() == [closed.json()]
+
+
+# Invalid state transitions
+@pytest.mark.parametrize(
+    "stage",
+    [
+        "open",
+        "in_progress",
+        "resolved",
+        "closed",
+    ],
+)
+def test_conflicts(client, path, stage):
+
+    actions = {
+        "start": None,
+        "resolve": {"resolution": "Original"},
+        "close": None,
+    }
+
+    allowed = {
+        "open": "start",
+        "in_progress": "resolve",
+        "resolved": "close",
+    }
+
+    steps = [
+        "open",
+        "in_progress",
+        "resolved",
+        "closed"
+    ].index(stage)
+
+    for action in list(actions)[:steps]:
+
+        assert client.post(
+            f"{path}/{action}",
+            json=actions[action]
+        ).status_code == 200
+
+    before = client.get(path).json()
+
+    assert before["status"] == stage
+
+    for action in actions:
+
+        if action != allowed.get(stage):
+
+            body = (
+                {"resolution": "Overwrite"}
+                if action == "resolve"
+                else None
+            )
+
+            assert client.post(
+                f"{path}/{action}",
+                json=body
+            ).status_code == 409
+
+    assert client.get(path).json() == before
+
+
+# Invalid resolution payload
+@pytest.mark.parametrize(
+    "body",
+    [
+        {},
+        {"resolution": "   "},
+        {"resolution": "x" * 5001},
+        {"resolution": "OK", "status": "closed"},
+    ],
+)
+def test_bad_resolution(client, path, body):
+
+    assert client.post(
+        path + "/start"
+    ).status_code == 200
+
+    assert client.post(
+        path + "/resolve",
+        json=body
+    ).status_code == 422
+
+    assert client.get(
+        path
+    ).json()["status"] == "in_progress"
+
+
+# Invalid query parameters
+@pytest.mark.parametrize(
+    "query",
+    [
+        "limit=0",
+        "limit=101",
+        "offset=-1",
+        "status=bad",
+    ],
+)
+def test_bad_query(client, query):
+
+    response = client.get(
+        f"{URL}?{query}"
+    )
+
+    assert response.status_code == 422
+
+
+# Invalid or nonexistent ticket ID
+@pytest.mark.parametrize(
+    "ticket_id, code",
+    [
+        (uuid4(), 404),
+        ("invalid", 422),
+    ],
+)
+def test_bad_id(client, ticket_id, code):
+
+    url = f"{URL}/{ticket_id}"
+
+    assert client.get(
+        url
+    ).status_code == code
+
+    assert client.post(
+        url + "/start"
+    ).status_code == code
+
+    assert client.post(
+        url + "/resolve",
+        json={"resolution": "OK"}
+    ).status_code == code
+
+    assert client.post(
+        url + "/close"
+    ).status_code == code

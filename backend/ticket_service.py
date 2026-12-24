@@ -2,11 +2,13 @@ from uuid import UUID
 
 from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.orm import Session
 
 from backend.database import SessionLocal
 from backend.models import Ticket
 
 
+# Insert a ticket with unique thread id
 def create_ticket(
     thread_id: UUID,
     question: str
@@ -37,3 +39,96 @@ def create_ticket(
             ticket_id = db.execute(query).scalar_one()
 
         return ticket_id
+
+
+class TicketStatusConflict(Exception):
+    pass
+
+
+# Start to procecess a ticket
+def start_ticket(
+    db: Session,
+    ticket_id: UUID
+) -> Ticket | None:
+
+    with db.begin():
+
+        ticket = db.get(
+            Ticket,
+            ticket_id,
+
+            # Avoid resolving by diferent assistant
+            with_for_update=True
+        )
+
+        if ticket is None:
+            return None
+
+        if ticket.status != "open":
+
+            raise TicketStatusConflict(
+                "Only open tickets can be started"
+            )
+
+        ticket.status = "in_progress"
+
+    return ticket
+
+
+# Upload a resolution to a ticket
+def resolve_ticket(
+    db: Session,
+    ticket_id: UUID,
+    resolution: str
+) -> Ticket | None:
+
+    with db.begin():
+
+        ticket = db.get(
+            Ticket,
+            ticket_id,
+            with_for_update=True
+        )
+
+        if ticket is None:
+            return None
+
+        if ticket.status != "in_progress":
+
+            raise TicketStatusConflict(
+                "Only in-progress tickets can be resolved"
+            )
+
+        ticket.resolution = resolution
+
+        ticket.status = "resolved"
+
+    return ticket
+
+
+# Close tickets
+def close_ticket(
+    db: Session,
+    ticket_id: UUID
+) -> Ticket | None:
+
+    with db.begin():
+
+        ticket = db.get(
+            Ticket,
+            ticket_id,
+            with_for_update=True
+        )
+
+        if ticket is None:
+            return None
+
+        if ticket.status != "resolved":
+
+            raise TicketStatusConflict(
+                "Only resolved tickets can be closed"
+            )
+
+        ticket.status = "closed"
+
+    return ticket
