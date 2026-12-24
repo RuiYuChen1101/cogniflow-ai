@@ -16,7 +16,14 @@ URL = "/api/workflows"
 
 
 @pytest.fixture
-def rag():
+def ticket():
+
+    with patch("backend.workflow.create_ticket", return_value=uuid4()) as mock:
+        yield mock
+
+
+@pytest.fixture
+def rag(ticket):
     with (
         patch("backend.workflow.SessionLocal"),
         patch("backend.workflow.get_llm_provider"),
@@ -36,14 +43,11 @@ def client(rag):
     graph = build_workflow()
 
     with (
-        patch.dict(
-            app.dependency_overrides,
-            {get_workflow: lambda: graph}
-        ),
+        patch.dict(app.dependency_overrides, {get_workflow: lambda: graph}),
         TestClient(app) as test_client,
     ):
         yield test_client
-        
+
 
 @pytest.mark.parametrize(
     "approved, expected",
@@ -56,11 +60,7 @@ def test_interrupt_and_resume(rag, approved, expected):
 
     graph = build_workflow()
 
-    config = {
-        "configurable": {
-            "thread_id": str(uuid4())
-        }
-    }
+    config = {"configurable": {"thread_id": str(uuid4())}}
 
     state = {
         "question": "Vacation days?",
@@ -125,9 +125,7 @@ def test_answered(client, rag, chunks, fields):
     assert data["answerable"] is True
     assert data["answer"] == "12 characters"
 
-    assert data["sources"] == [
-        source.model_dump(mode="json")
-    ]
+    assert data["sources"] == [source.model_dump(mode="json")]
 
     assert data["confirmation_message"] is None
 
@@ -136,10 +134,13 @@ def test_answered(client, rag, chunks, fields):
 
     path = f"{URL}/{data['thread_id']}/resume"
 
-    assert client.post(
-        path,
-        json={"approved": True},
-    ).status_code == 409
+    assert (
+        client.post(
+            path,
+            json={"approved": True},
+        ).status_code
+        == 409
+    )
 
 
 @pytest.mark.parametrize(
@@ -149,7 +150,7 @@ def test_answered(client, rag, chunks, fields):
         (False, "declined"),
     ],
 )
-def test_confirmation_api(client, rag, approved, expected):
+def test_confirmation_api(client, rag, approved, expected, ticket):
 
     start = client.post(
         URL,
@@ -163,13 +164,19 @@ def test_confirmation_api(client, rag, approved, expected):
     assert data["status"] == "waiting_confirmation"
     assert data["confirmation_message"]
     assert data["sources"] == []
+    assert data["ticket_id"] is None
+
+    ticket.assert_not_called()
 
     path = f"{URL}/{data['thread_id']}/resume"
 
-    assert client.post(
-        path,
-        json={"approved": "false"},
-    ).status_code == 422
+    assert (
+        client.post(
+            path,
+            json={"approved": "false"},
+        ).status_code
+        == 422
+    )
 
     response = client.post(
         path,
@@ -184,10 +191,29 @@ def test_confirmation_api(client, rag, approved, expected):
     assert result["status"] == expected
     assert result["confirmation_message"] is None
 
-    assert client.post(
-        path,
-        json={"approved": approved},
-    ).status_code == 409
+    if approved:
+        assert result["ticket_id"] == str(ticket.return_value)
+
+        ticket.assert_called_once()
+
+        assert str(ticket.call_args.kwargs["thread_id"]) == data["thread_id"]
+
+        assert ticket.call_args.kwargs["question"] == "Vacation days?"
+
+    else:
+        assert result["ticket_id"] is None
+
+        ticket.assert_not_called()
+
+    assert (
+        client.post(
+            path,
+            json={"approved": approved},
+        ).status_code
+        == 409
+    )
+
+    assert ticket.call_count == int(approved)
 
     rag.assert_called_once()
 

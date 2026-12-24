@@ -1,11 +1,14 @@
 from typing import NotRequired, TypedDict
+from uuid import UUID
 
+from langchain_core.runnables import RunnableConfig
 from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.graph import END, START, StateGraph
 from langgraph.types import interrupt
 
 from backend.database import SessionLocal
 from backend.rag_service import generate_rag_answer
+from backend.ticket_service import create_ticket
 from genai.llm.factory import get_llm_provider
 
 
@@ -23,6 +26,9 @@ class SupportState(TypedDict):
 
     # Workflow Status
     status: NotRequired[str]
+
+    # Ticket
+    ticket_id: NotRequired[str]
 
 
 def rag_node(state: SupportState):
@@ -57,21 +63,31 @@ def respond(state: SupportState):
     }
 
 # Node human confirm
-def confirm(state: SupportState):
+def confirm(state: SupportState, config: RunnableConfig):
 
     approved = interrupt({
         "answer": state["answer"],
         "question": "Do you want to contact human support?"
     })
 
-    if approved is True:
+    if approved is not True:
 
         return {
-            "status": "ticket_requested"
+            "status": "declined"
         }
 
+    thread_id = UUID(
+        str(config["configurable"]["thread_id"])
+    )
+
+    ticket_id = create_ticket(
+        thread_id=thread_id,
+        question=state["question"]
+    )
+
     return {
-        "status": "declined"
+        "status": "ticket_requested",
+        "ticket_id": str(ticket_id)
     }
 
 
