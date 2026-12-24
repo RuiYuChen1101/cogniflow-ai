@@ -15,15 +15,8 @@
         -32,
         -48
       ],
-      "id": "4200b8fd-4c16-462e-998e-258bbef9c9db",
-      "name": "Send an Email",
-      "webhookId": "a0334147-1686-4a3b-b6c5-47b23f3165de",
-      "credentials": {
-        "smtp": {
-          "id": "ZWcBFCMxueHb4IXK",
-          "name": "Cogniflow Mailpit"
-        }
-      }
+      "id": "8a964466-450e-4c91-aacd-86ce2017d3c9",
+      "name": "Send an Email"
     },
     {
       "parameters": {
@@ -40,18 +33,10 @@
         -272,
         -48
       ],
-      "id": "b3c5d49d-0106-47bc-9f75-a5f592336578",
-      "name": "Webhook",
-      "webhookId": "9d1d5b6a-7893-4a7f-be70-456bce4f5243",
-      "credentials": {
-        "httpHeaderAuth": {
-          "id": "KpK4P0HoyzARSPfw",
-          "name": "Header Auth account"
-        }
-      }
+      "id": "ffca098f-fc16-4c44-83f8-73ebe5ba7b5f",
+      "name": "Webhook"
     }
   ],
-  "pinData": {},
   "connections": {
     "Webhook": {
       "main": [
@@ -65,17 +50,10 @@
       ]
     }
   },
-  "active": true,
   "settings": {
     "executionOrder": "v1",
     "binaryMode": "separate"
   },
-  "versionId": "f92526fd-ae32-450b-998d-45fcbd4c69f9",
-  "meta": {
-    "templateCredsSetupCompleted": true,
-    "instanceId": "8eaa3eb73ac74881c38d95da2cef9abd19dec230d9a1fcf5413d89b6663804db"
-  },
-  "nodeGroups": [],
-  "id": "CWlVKMhidSs8F5q9",
-  "tags": []
+  "pinData": {},
+  "active": false
 }
