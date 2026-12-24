@@ -80,6 +80,7 @@ def confirm(state: SupportState, config: RunnableConfig):
         str(config["configurable"]["thread_id"])
     )
 
+    # Create Ticket and Send Notification Event
     ticket_id = create_ticket(
         thread_id=thread_id,
         question=state["question"]
