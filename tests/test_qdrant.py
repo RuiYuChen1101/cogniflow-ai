@@ -5,7 +5,7 @@ from langchain_core.documents import Document
 from qdrant_client import QdrantClient
 from qdrant_client.models import Distance
 
-from backend.config import settings
+from backend.core.config import settings
 from genai.vectorstore.qdrant import ensure_collection, upsert_chunks
 
 DOCUMENT_ID = UUID("00000000-0000-0000-0000-000000000001")

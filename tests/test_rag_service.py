@@ -4,7 +4,7 @@ from unittest.mock import Mock, patch
 import pytest
 from pydantic import ValidationError
 
-from backend.rag_service import generate_rag_answer, validate_citations
+from backend.services.rag_service import generate_rag_answer, validate_citations
 from genai.llm.schemas import RAGGeneration
 from genai.prompts.templates import RAG_SYSTEM_PROMPT
 
@@ -12,7 +12,7 @@ from genai.prompts.templates import RAG_SYSTEM_PROMPT
 def ask(chunks, provider):
 
     with patch(
-        "backend.rag_service.retrieve_indexed_chunks",
+        "backend.services.rag_service.retrieve_indexed_chunks",
         return_value=chunks
     ):
 

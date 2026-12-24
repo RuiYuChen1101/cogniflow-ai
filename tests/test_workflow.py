@@ -7,10 +7,10 @@ from fastapi.testclient import TestClient
 from langgraph.types import Command
 from sqlalchemy.exc import SQLAlchemyError
 
+from backend.api.workflows import get_workflow
 from backend.main import app
-from backend.rag_service import RAGResult
-from backend.workflow import build_workflow
-from backend.workflows import get_workflow
+from backend.services.rag_service import RAGResult
+from backend.workflows.support_workflow import build_workflow
 
 URL = "/api/workflows"
 
@@ -18,16 +18,16 @@ URL = "/api/workflows"
 @pytest.fixture
 def ticket():
 
-    with patch("backend.workflow.create_ticket", return_value=uuid4()) as mock:
+    with patch("backend.workflows.support_workflow.create_ticket", return_value=uuid4()) as mock:
         yield mock
 
 
 @pytest.fixture
 def rag(ticket):
     with (
-        patch("backend.workflow.SessionLocal"),
-        patch("backend.workflow.get_llm_provider"),
-        patch("backend.workflow.generate_rag_answer") as mock,
+        patch("backend.workflows.support_workflow.SessionLocal"),
+        patch("backend.workflows.support_workflow.get_llm_provider"),
+        patch("backend.workflows.support_workflow.generate_rag_answer") as mock,
     ):
         mock.return_value = RAGResult(
             answer="Unknown",

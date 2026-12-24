@@ -1,5 +1,5 @@
-from backend.database import engine
-from backend.models import Base
+from backend.db.database import engine
+from backend.db.models import Base
 
 
 # Initiate Database

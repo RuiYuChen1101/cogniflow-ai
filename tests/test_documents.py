@@ -7,10 +7,10 @@ from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session
 from sqlalchemy.pool import StaticPool
 
-from backend.config import settings
-from backend.database import get_db
+from backend.core.config import settings
+from backend.db.database import get_db
+from backend.db.models import Base, Document
 from backend.main import app
-from backend.models import Base, Document
 
 
 @pytest.fixture
@@ -45,7 +45,7 @@ def document_client(tmp_path, monkeypatch):
 
     # Prevent real background processing
     monkeypatch.setattr(
-        "backend.documents.process_document_task",
+        "backend.api.documents.process_document_task",
         Mock()
     )
 
@@ -135,7 +135,7 @@ def test_upload_triggers_processing(document_client, monkeypatch):
     mock_task = Mock()
 
     monkeypatch.setattr(
-        "backend.documents.process_document_task",
+        "backend.api.documents.process_document_task",
         mock_task
     )
 
@@ -208,12 +208,12 @@ def test_delete_document(document_client, monkeypatch):
     mock_delete = Mock()
 
     monkeypatch.setattr(
-        "backend.documents.get_qdrant_client",
+        "backend.api.documents.get_qdrant_client",
         Mock(return_value=mock_client)
     )
 
     monkeypatch.setattr(
-        "backend.documents.delete_document_points",
+        "backend.api.documents.delete_document_points",
         mock_delete
     )
 
@@ -291,7 +291,7 @@ def test_delete_document_failure(document_client, monkeypatch):
         db.commit()
 
     monkeypatch.setattr(
-        "backend.documents.get_qdrant_client",
+        "backend.api.documents.get_qdrant_client",
         Mock(side_effect=RuntimeError("Qdrant unavailable"))
     )
 

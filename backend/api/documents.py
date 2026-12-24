@@ -22,10 +22,10 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
-from backend.config import settings
-from backend.database import get_db
-from backend.document_service import process_document
-from backend.models import Document
+from backend.core.config import settings
+from backend.db.database import get_db
+from backend.db.models import Document
+from backend.services.document_service import process_document
 from genai.vectorstore.qdrant import delete_document_points, get_qdrant_client
 
 # Upload document entry

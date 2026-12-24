@@ -6,9 +6,9 @@ import httpx
 from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 
-from backend.database import SessionLocal
-from backend.models import OutboxEvent
-from backend.notification_service import notify_ticket_created
+from backend.db.database import SessionLocal
+from backend.db.models import OutboxEvent
+from backend.services.notification_service import notify_ticket_created
 
 MAX_ATTEMPTS = 5
 LEASE_SECONDS = 60

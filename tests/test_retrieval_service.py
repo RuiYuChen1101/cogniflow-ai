@@ -5,8 +5,8 @@ import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 
-from backend.models import Document
-from backend.retrieval_service import retrieve_indexed_chunks
+from backend.db.models import Document
+from backend.services.retrieval_service import retrieve_indexed_chunks
 
 
 @pytest.mark.parametrize(
@@ -52,7 +52,7 @@ def test_indexed_documents_only(department, expected):
         db.flush()
 
         with patch(
-            "backend.retrieval_service.retrieve_chunks",
+            "backend.services.retrieval_service.retrieve_chunks",
             return_value=[]
         ) as retrieve:
 

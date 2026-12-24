@@ -139,7 +139,7 @@ POST http://localhost:5678/webhook/ticket-created
 Run the worker in a dedicated terminal.
 
 ```bash
-python -m backend.notification_worker
+python -m backend.workers.notification_worker
 ```
 
 The worker continuously polls PostgreSQL for available
@@ -157,7 +157,7 @@ Create a test ticket.
 
 ```python
 from uuid import uuid4
-from backend.ticket_service import create_ticket
+from backend.services.ticket_service import create_ticket
 
 ticket_id = create_ticket(
     thread_id=uuid4(),

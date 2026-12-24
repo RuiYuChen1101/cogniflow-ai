@@ -4,10 +4,10 @@ import httpx
 from fastapi import Depends, FastAPI, HTTPException
 from pydantic import BaseModel, Field
 
-from backend.documents import router as documents_router
-from backend.rag import router as rag_router
-from backend.tickets import router as tickets_router
-from backend.workflows import router as workflows_router
+from backend.api.documents import router as documents_router
+from backend.api.rag import router as rag_router
+from backend.api.tickets import router as tickets_router
+from backend.api.workflows import router as workflows_router
 from genai.llm.base import LLMProvider
 from genai.llm.factory import get_llm_provider
 from genai.prompts.templates import SYSTEM_PROMPT

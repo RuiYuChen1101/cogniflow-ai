@@ -5,9 +5,9 @@ import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
-from backend import document_service
-from backend.config import settings
-from backend.models import Base, Document
+from backend.core.config import settings
+from backend.db.models import Base, Document
+from backend.services import document_service
 
 
 @pytest.fixture

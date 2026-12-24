@@ -1,7 +1,7 @@
 from langgraph.checkpoint.postgres import PostgresSaver
 from psycopg.conninfo import make_conninfo
 
-from backend.config import settings
+from backend.core.config import settings
 
 
 def open_checkpointer():

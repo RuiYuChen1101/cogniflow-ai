@@ -8,9 +8,14 @@ from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
-from backend.database import get_db
-from backend.models import Ticket
-from backend.ticket_service import TicketStatusConflict, close_ticket, resolve_ticket, start_ticket
+from backend.db.database import get_db
+from backend.db.models import Ticket
+from backend.services.ticket_service import (
+    TicketStatusConflict,
+    close_ticket,
+    resolve_ticket,
+    start_ticket,
+)
 
 router = APIRouter(
     prefix="/api/tickets",
