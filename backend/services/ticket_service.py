@@ -11,14 +11,16 @@ from backend.db.models import OutboxEvent, Ticket
 # Insert a ticket with unique thread id
 def create_ticket(
     thread_id: UUID,
-    question: str
+    question: str,
+    requester_email: str | None = None,
 ) -> UUID:
 
     stmt = (
         insert(Ticket)
         .values(
             thread_id=thread_id,
-            question=question
+            question=question,
+            requester_email=requester_email,
         )
         .on_conflict_do_nothing(
             index_elements=[Ticket.thread_id]

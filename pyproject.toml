@@ -24,7 +24,8 @@ dependencies = [
     "qdrant-client",
     "alembic>=1.13,<2.0",
     "langgraph>=1.0,<2.0",
-    "langgraph-checkpoint-postgres>=3.3,<4"
+    "langgraph-checkpoint-postgres>=3.3,<4",
+    "email-validator"
 ]
 
 [project.optional-dependencies]

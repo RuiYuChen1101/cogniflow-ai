@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from langgraph.graph.state import CompiledStateGraph
 from langgraph.types import Command
 from psycopg import Error as PsycopgError
-from pydantic import BaseModel, ConfigDict, Field, StrictBool
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, StrictBool, model_validator
 from qdrant_client.http.exceptions import (
     ResponseHandlingException,
     UnexpectedResponse,
@@ -90,6 +90,21 @@ class ResumeRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     approved: StrictBool
+
+    requester_email: EmailStr | None = Field(
+        default=None,
+        max_length=254,
+    )
+
+    @model_validator(mode="after")
+    def validate_requester_email(self):
+
+        if self.approved and self.requester_email is None:
+            raise ValueError(
+                "Requester email is required when approving human support"
+            )
+
+        return self
 
 
 # Response model
@@ -221,7 +236,7 @@ def resume_workflow(
             )
 
         result = workflow.invoke(
-            Command(resume=request.approved),
+            Command(resume=request.model_dump(mode="json")),
             config=config
         )
 

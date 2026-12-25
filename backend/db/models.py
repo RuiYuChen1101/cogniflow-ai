@@ -77,6 +77,11 @@ class Ticket(Base):
         nullable=False
     )
 
+    requester_email: Mapped[str | None] = mapped_column(
+        String(254),
+        nullable=True,
+    )
+
     department: Mapped[str | None] = mapped_column(
         String(100),
         nullable=True

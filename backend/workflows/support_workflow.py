@@ -65,13 +65,12 @@ def respond(state: SupportState):
 # Node human confirm
 def confirm(state: SupportState, config: RunnableConfig):
 
-    approved = interrupt({
+    decision = interrupt({
         "answer": state["answer"],
         "question": "Do you want to contact human support?"
     })
 
-    if approved is not True:
-
+    if decision["approved"] is not True:
         return {
             "status": "declined"
         }
@@ -80,10 +79,11 @@ def confirm(state: SupportState, config: RunnableConfig):
         str(config["configurable"]["thread_id"])
     )
 
-    # Create Ticket and Send Notification Event
+    # Create ticket and notification event
     ticket_id = create_ticket(
         thread_id=thread_id,
-        question=state["question"]
+        question=state["question"],
+        requester_email=decision["requester_email"],
     )
 
     return {
