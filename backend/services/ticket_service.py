@@ -117,6 +117,22 @@ def resolve_ticket(
         ticket.resolution = resolution
 
         ticket.status = "resolved"
+        
+        if ticket.requester_email:
+
+            event = OutboxEvent(
+                ticket_id=ticket.id,
+                event_type="ticket.resolved",
+                payload={
+                    "ticket_id": str(ticket.id),
+                    "requester_email": ticket.requester_email,
+                    "question": ticket.question,
+                    "resolution": ticket.resolution,
+                    "status": ticket.status,
+                },
+            )
+
+            db.add(event)
 
     return ticket
 

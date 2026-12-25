@@ -58,6 +58,20 @@ def send(monkeypatch):
 
 
 @pytest.fixture
+def send_resolved(monkeypatch):
+
+    mock = Mock()
+
+    monkeypatch.setattr(
+        worker,
+        "notify_ticket_resolved",
+        mock,
+    )
+
+    return mock
+
+
+@pytest.fixture
 def clock(monkeypatch):
 
     mock = Mock()
@@ -217,5 +231,87 @@ def test_expired_lease(sessions, send, clock):
     assert worker.process_one() == "sent"
 
     assert read_event(sessions).attempts == 2
+
+    send.assert_called_once()
+
+
+def test_resolved_notification_success(
+    sessions, send, send_resolved, clock
+):
+
+    ticket_id = ticket_service.create_ticket(
+        thread_id=uuid4(),
+        question="VPN?",
+        requester_email="employee@cogniflow.example",
+    )
+
+    # Process ticket.created
+    assert worker.process_one() == "sent"
+
+    send.assert_called_once()
+
+    with sessions() as db:
+
+        ticket_service.start_ticket(db, ticket_id)
+
+        ticket_service.resolve_ticket(
+            db,
+            ticket_id,
+            resolution="Please reconnect to the VPN.",
+        )
+
+    # Process ticket.resolved
+    assert worker.process_one() == "sent"
+
+    assert worker.process_one() == "idle"
+
+    send_resolved.assert_called_once_with(
+        ticket_id=str(ticket_id),
+        requester_email="employee@cogniflow.example",
+        question="VPN?",
+        resolution="Please reconnect to the VPN.",
+    )
+    send.assert_called_once()
+
+
+def test_resolved_notification_retry(
+    sessions, send, send_resolved, clock
+):
+
+    ticket_id = ticket_service.create_ticket(
+        thread_id=uuid4(),
+        question="VPN?",
+        requester_email="employee@cogniflow.example",
+    )
+
+    assert worker.process_one() == "sent"
+
+    with sessions() as db:
+
+        ticket_service.start_ticket(db, ticket_id)
+
+        ticket_service.resolve_ticket(
+            db,
+            ticket_id,
+            resolution="Please reconnect to the VPN.",
+        )
+
+    # Simulate a network failure followed by success
+    send_resolved.side_effect = [
+        httpx.ConnectError("offline"),
+        None,
+    ]
+
+    assert worker.process_one() == "pending"
+
+    # Retry delay has not expired
+    assert worker.process_one() == "idle"
+
+    # Advance simulated time
+    clock.now.return_value += timedelta(seconds=6)
+
+    assert worker.process_one() == "sent"
+
+    assert send_resolved.call_count == 2
 
     send.assert_called_once()
