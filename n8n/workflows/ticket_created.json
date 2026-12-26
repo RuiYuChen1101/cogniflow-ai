@@ -6,7 +6,7 @@
         "fromEmail": "notifications@cogniflow.example",
         "toEmail": "support@cogniflow.example",
         "subject": "=[Cogniflow AI] New Ticket - {{ $json.body.ticket_id }}",
-        "html": "=<div style=\"font-family: Arial, sans-serif; max-width: 600px; margin: auto;\">\n\n  <div style=\"background-color: #1e293b; padding: 20px;\">\n    <h2 style=\"color: white; margin: 0;\">\n      Cogniflow AI\n    </h2>\n  </div>\n\n  <div style=\"padding: 25px; border: 1px solid #e2e8f0;\">\n\n    <h2 style=\"color: #1e293b;\">\n      New Support Ticket\n    </h2>\n\n    <p>A new support ticket requires human assistance.</p>\n\n    <hr>\n\n    <p>\n      <strong>Ticket ID:</strong>\n      {{ String($json.body.ticket_id).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;') }}\n    </p>\n\n    <p>\n      <strong>Department:</strong>\n      {{ String($json.body.department || 'Unassigned').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;') }}\n    </p>\n\n    <p>\n      <strong>Status:</strong>\n      <span style=\"color: #2563eb; font-weight: bold;\">\n        {{ String($json.body.status).toUpperCase().replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;') }}\n      </span>\n    </p>\n\n    <p><strong>Employee Question:</strong></p>\n\n    <div style=\"background-color: #f1f5f9; padding: 15px; border-radius: 6px;\">\n      {{ String($json.body.question).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;') }}\n    </div>\n\n    <br>\n\n    <p>Please review and process this ticket.</p>\n\n    <hr>\n\n    <p style=\"font-size: 12px; color: #64748b;\">\n      Cogniflow AI | Automated Notification System\n    </p>\n\n  </div>\n\n</div>",
+        "html": "=<div style=\"font-family: Arial, sans-serif; max-width: 600px; margin: auto;\">\n\n  <div style=\"background-color: #1e293b; padding: 20px;\">\n    <h2 style=\"color: white; margin: 0;\">\n      Cogniflow AI\n    </h2>\n  </div>\n\n  <div style=\"padding: 25px; border: 1px solid #e2e8f0;\">\n\n    <h2 style=\"color: #1e293b;\">\n      New Support Ticket\n    </h2>\n\n    <p>A new support ticket requires human assistance.</p>\n\n    <hr>\n\n    <p>\n      <strong>Ticket ID:</strong>\n      {{ String($json.body.ticket_id).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;') }}\n    </p>\n\n    <p>\n      <strong>Department:</strong>\n      {{ String($json.body.department || 'Unassigned').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;') }}\n    </p>\n\n    <p>\n      <strong>Status:</strong>\n      <span style=\"color: #2563eb; font-weight: bold;\">\n        {{ String($json.body.status).toUpperCase().replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;') }}\n      </span>\n    </p>\n\n    <p><strong>Employee Question:</strong></p>\n\n    <div style=\"background-color: #f1f5f9; padding: 15px; border-radius: 6px;\">\n      {{ String($json.body.question).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;') }}\n    </div>\n\n    <br>\n\n    <p>Please review and process this ticket.</p>\n\n    <div style=\"text-align: center; margin: 30px 0;\">\n\n    <a\n      href=\"http://localhost:5678/form/ticket-resolution?ticket_id={{ encodeURIComponent($json.body.ticket_id) }}\"\n      target=\"_blank\"\n      style=\"\n        display: inline-block;\n        background-color: #2563eb;\n        color: #ffffff;\n        padding: 14px 28px;\n        text-decoration: none;\n        border-radius: 6px;\n        font-size: 16px;\n        font-weight: bold;\n        \"\n      >\n      View &amp; Process Ticket\n      </a>\n  \n    </div>\n\n    <hr>\n\n    <p style=\"font-size: 12px; color: #64748b;\">\n      Cogniflow AI | Automated Notification System\n    </p>\n\n  </div>\n\n</div>",
         "options": {}
       },
       "type": "n8n-nodes-base.emailSend",
@@ -15,7 +15,7 @@
         -32,
         -48
       ],
-      "id": "8a964466-450e-4c91-aacd-86ce2017d3c9",
+      "id": "4200b8fd-4c16-462e-998e-258bbef9c9db",
       "name": "Send an Email"
     },
     {
@@ -33,7 +33,7 @@
         -272,
         -48
       ],
-      "id": "ffca098f-fc16-4c44-83f8-73ebe5ba7b5f",
+      "id": "b3c5d49d-0106-47bc-9f75-a5f592336578",
       "name": "Webhook"
     }
   ],
@@ -50,10 +50,10 @@
       ]
     }
   },
+  "active": false,
   "settings": {
     "executionOrder": "v1",
     "binaryMode": "separate"
   },
-  "pinData": {},
-  "active": false
+  "nodeGroups": []
 }

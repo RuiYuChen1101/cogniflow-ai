@@ -102,8 +102,20 @@ def generate_rag_answer(
         chunks=chunks
     )
 
+    # Prevent Unsupported Answer
+    if not generation.answerable:
+
+        return RAGResult(
+            answer=(
+                "I could not find sufficient information "
+                "in the knowledge base to answer this question."
+            ),
+            answerable=False,
+            sources=[],
+        )
+
     return RAGResult(
         answer=generation.answer,
-        answerable=generation.answerable,
-        sources=sources
+        answerable=True,
+        sources=sources,
     )

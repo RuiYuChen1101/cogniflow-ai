@@ -12,6 +12,7 @@ from backend.main import app
 from backend.services.rag_service import RAGResult
 from backend.workflows.support_workflow import build_workflow
 
+REQUESTER_EMAIL = "employee@cogniflow.example"
 URL = "/api/workflows"
 
 
@@ -82,7 +83,12 @@ def test_interrupt_and_resume(rag, approved, expected):
     assert rag.call_args.kwargs["top_k"] == 2
 
     result = graph.invoke(
-        Command(resume=approved),
+        Command(
+            resume={
+                "approved": approved,
+                "requester_email": REQUESTER_EMAIL if approved else None,
+            }
+        ),
         config=config,
     )
 
@@ -137,7 +143,10 @@ def test_answered(client, rag, chunks, fields):
     assert (
         client.post(
             path,
-            json={"approved": True},
+            json={
+            "approved": True,
+            "requester_email": REQUESTER_EMAIL,
+        },
         ).status_code
         == 409
     )
@@ -180,7 +189,10 @@ def test_confirmation_api(client, rag, approved, expected, ticket):
 
     response = client.post(
         path,
-        json={"approved": approved},
+        json={
+            "approved": approved,
+            "requester_email": REQUESTER_EMAIL if approved else None,
+        },
     )
 
     assert response.status_code == 200
@@ -199,6 +211,7 @@ def test_confirmation_api(client, rag, approved, expected, ticket):
         assert str(ticket.call_args.kwargs["thread_id"]) == data["thread_id"]
 
         assert ticket.call_args.kwargs["question"] == "Vacation days?"
+        assert ticket.call_args.kwargs["requester_email"] == REQUESTER_EMAIL
 
     else:
         assert result["ticket_id"] is None
@@ -208,7 +221,10 @@ def test_confirmation_api(client, rag, approved, expected, ticket):
     assert (
         client.post(
             path,
-            json={"approved": approved},
+            json={
+            "approved": approved,
+            "requester_email": REQUESTER_EMAIL if approved else None,
+        },
         ).status_code
         == 409
     )
@@ -240,14 +256,20 @@ def test_unknown_thread(client):
 
     response = client.post(
         f"{URL}/{uuid4()}/resume",
-        json={"approved": True},
+        json={
+            "approved": True,
+            "requester_email": REQUESTER_EMAIL,
+        },
     )
 
     assert response.status_code == 404
 
     response = client.post(
         f"{URL}/bad-id/resume",
-        json={"approved": True},
+        json={
+            "approved": True,
+            "requester_email": REQUESTER_EMAIL,
+        },
     )
 
     assert response.status_code == 422
@@ -271,3 +293,32 @@ def test_service_errors(client, rag, error, code):
     )
 
     assert response.status_code == code
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"approved": True},
+        {"approved": True, "requester_email": None},
+        {"approved": True, "requester_email": "invalid-email"},
+        {"approved": True, "requester_email": ""},
+    ],
+)
+
+def test_invalid_requester_email(client, rag, ticket, body):
+
+    start = client.post(
+        URL,
+        json={"question": "Vacation days?"},
+    )
+
+    thread_id = start.json()["thread_id"]
+
+    response = client.post(
+        f"{URL}/{thread_id}/resume",
+        json=body,
+    )
+
+    assert response.status_code == 422
+
+    ticket.assert_not_called()

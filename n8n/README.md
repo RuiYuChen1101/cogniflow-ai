@@ -1,49 +1,123 @@
-# n8n Ticket Notification Automation
+# n8n Human Support Automation
 
 ## Overview
 
-Cogniflow AI uses n8n to automate support ticket notifications
-when the RAG system cannot answer an employee's question and
-the employee requests human assistance.
+Cogniflow AI integrates n8n with FastAPI, LangGraph and
+PostgreSQL to automate the human support lifecycle.
 
-The notification system uses the Transactional Outbox pattern
-to persist notification events alongside support tickets.
+When the RAG system cannot answer an employee's question,
+the employee can request human assistance.
+
+The system creates a support ticket, notifies the support
+team, collects a human-provided resolution and delivers
+the resolution to the employee.
+
+Notification delivery uses the Transactional Outbox pattern
+with asynchronous processing and automatic retries.
 
 ## Architecture
 
 ```mermaid
 flowchart TD
-    A[LangGraph] --> B[Ticket Service]
-    B --> C[(PostgreSQL)]
-    C --> D[Tickets]
-    C --> E[Outbox Events]
-    E --> F[Notification Worker]
-    F --> G[Notification Service]
-    G --> H[n8n Webhook]
-    H --> I[SMTP]
-    I --> J[Mailpit]
+    A[Employee Question] --> B[RAG]
+    B --> C{Answerable?}
+    C -->|Yes| D[AI Response]
+    C -->|No| E[LangGraph Confirmation]
+    E --> F{Approved?}
+    F -->|No| G[Declined]
+    F -->|Yes| H[Create Ticket]
+    H --> I[(PostgreSQL Outbox)]
+    I --> J[Notification Worker]
+    J --> K{Event Type}
+    K -->|ticket.created| L[Notify Support Team]
+    L --> M[Resolution Form]
+    M --> N[FastAPI Ticket Resolution]
+    N --> I
+    K -->|ticket.resolved| O[Notify Employee]
 ```
 
 ## Technologies
 
 | Technology | Purpose |
 |---|---|
+| FastAPI | REST API and ticket management |
+| LangGraph | Human-in-the-loop orchestration |
 | n8n | Workflow automation |
-| Mailpit | Local email testing |
-| PostgreSQL | Persistent event storage |
+| PostgreSQL | Ticket and event persistence |
 | SQLAlchemy | Database operations |
 | HTTPX | Webhook communication |
-| Docker Compose | Service orchestration |
+| Mailpit | Local SMTP testing |
+| Docker Compose | Infrastructure orchestration |
+| Pytest | Automated testing |
+
+## Workflows
+
+| Workflow | Trigger | Purpose |
+|---|---|---|
+| Ticket Notification | Webhook | Notify the support team |
+| Ticket Resolution | Form Trigger | Collect human resolutions |
+| Ticket Resolved Notification | Webhook | Notify the employee |
+
+### 1. Ticket Notification
+
+File: [ticket_created.json](workflows/ticket_created.json)
+
+Receives a `ticket.created` event and sends an HTML
+notification email to the support team.
+
+The email includes:
+
+- Ticket ID
+- Employee question
+- Department
+- Ticket status
+- A link to the resolution form
+
+### 2. Ticket Resolution
+
+File: [ticket_resolution.json](workflows/ticket_resolution.json)
+
+Provides a form that allows support staff to submit
+a resolution for an existing ticket.
+
+The workflow retrieves the current ticket status and
+determines the appropriate action.
+
+```mermaid
+flowchart TD
+    A[Form Submission] --> B[Get Ticket]
+    B --> C{Ticket Status}
+    C -->|open| D[Start Ticket]
+    C -->|in_progress| E[Resolve Ticket]
+    D --> E
+    C -->|resolved| F[Already Resolved]
+    C -->|closed| G[Already Closed]
+    E --> H[Resolution Success]
+```
+
+### 3. Ticket Resolved Notification
+
+File: [ticket_resolved.json](workflows/ticket_resolved.json)
+
+Receives a `ticket.resolved` event and sends the
+human-provided resolution to the requesting employee.
+
+The email includes:
+
+- Ticket ID
+- Original question
+- Resolution
+- Updated ticket status
 
 ## Prerequisites
 
 - Python 3.13
 - Docker and Docker Compose
 - Project dependencies installed
-- PostgreSQL database configured
+- PostgreSQL configured
+- Activated Python virtual environment
 
-Run the following commands from the project root using an
-activated Python virtual environment.
+Run all commands from the project root.
 
 ## 1. Environment Configuration
 
@@ -59,6 +133,7 @@ Configure the following environment variables.
 
 ```env
 N8N_WEBHOOK_URL=http://localhost:5678/webhook/ticket-created
+N8N_RESOLVED_WEBHOOK_URL=http://localhost:5678/webhook/ticket-resolved
 N8N_WEBHOOK_TOKEN=your_generated_token
 ```
 
@@ -81,6 +156,10 @@ docker compose ps
 | n8n | http://localhost:5678 |
 | Mailpit | http://localhost:8025 |
 | PostgreSQL | localhost:5432 |
+| Qdrant | http://localhost:6333 |
+| FastAPI | http://localhost:8000 |
+
+FastAPI runs separately from Docker Compose.
 
 Apply database migrations.
 
@@ -88,29 +167,47 @@ Apply database migrations.
 python -m alembic upgrade head
 ```
 
-## 3. Import the n8n Workflow
+Initialize the LangGraph checkpoint tables if required.
 
-1. Open http://localhost:5678.
-2. Complete the initial account setup if required.
-3. Create a new workflow.
-4. Select Import JSON from the workflow menu.
-5. Import `n8n/workflows/ticket_created.json`.
-6. Configure the credentials described below.
+```bash
+python -m backend.db.checkpoints
+```
+
+## 3. Import Workflows
+
+Open http://localhost:5678 and complete the initial
+account setup.
+
+Create a separate workflow for each JSON file.
+
+Use the workflow menu to import the following files.
+
+- `n8n/workflows/ticket_created.json`
+- `n8n/workflows/ticket_resolution.json`
+- `n8n/workflows/ticket_resolved.json`
+
+Exported workflows do not include local credential
+references. Configure them before publishing.
 
 ## 4. Configure Credentials
 
 ### Webhook Header Authentication
 
-Create a Header Auth credential in the Webhook node.
+Create a Header Auth credential.
 
 | Property | Value |
 |---|---|
 | Name | X-Cogniflow-Token |
-| Value | Same token as N8N_WEBHOOK_TOKEN |
+| Value | Same value as N8N_WEBHOOK_TOKEN |
+
+Assign this credential to both Webhook nodes.
+
+- Ticket Notification
+- Ticket Resolved Notification
 
 ### SMTP Configuration
 
-Create an SMTP credential in the Send an Email node.
+Create an SMTP credential named `Cogniflow Mailpit`.
 
 | Property | Value |
 |---|---|
@@ -121,22 +218,67 @@ Create an SMTP credential in the Send an Email node.
 | SSL/TLS | Disabled |
 | Disable STARTTLS | Enabled |
 
+Assign the SMTP credential to both email notification nodes.
+
 The hostname `mailpit` resolves through the Docker Compose
 network shared by n8n and Mailpit.
 
-### Publish Workflow
+### Ticket Resolution Form
 
-Save and publish the workflow.
-
-The production webhook endpoint is:
+Verify the form path.
 
 ```text
-POST http://localhost:5678/webhook/ticket-created
+ticket-resolution
 ```
 
-## 5. Start the Notification Worker
+Required form fields:
 
-Run the worker in a dedicated terminal.
+| Field | Type |
+|---|---|
+| ticket_id | Text Input |
+| resolution | Textarea |
+
+If form authentication is enabled, configure the
+corresponding credential before publishing.
+
+### Backend Connectivity
+
+The resolution workflow communicates with FastAPI
+through the following address.
+
+```text
+http://host.docker.internal:8000
+```
+
+This configuration assumes Docker Desktop and a backend
+running on the host machine.
+
+## 5. Publish Workflows
+
+Save and publish all three workflows.
+
+| Method | Production endpoint |
+|---|---|
+| POST | /webhook/ticket-created |
+| GET | /form/ticket-resolution |
+| POST | /webhook/ticket-resolved |
+
+Ensure both Webhook nodes respond when the last
+workflow node finishes.
+
+## 6. Start Backend Services
+
+### Terminal 1 - FastAPI
+
+```bash
+python -m uvicorn backend.main:app --host 0.0.0.0 --reload
+```
+
+Open the API documentation.
+
+http://localhost:8000/docs
+
+### Terminal 2 - Notification Worker
 
 ```bash
 python -m backend.workers.notification_worker
@@ -145,15 +287,15 @@ python -m backend.workers.notification_worker
 The worker continuously polls PostgreSQL for available
 notification events.
 
-## 6. Test the Integration
+## 7. End-to-End Integration Test
+
+### Create a support ticket
 
 Open another terminal and start Python.
 
 ```bash
 python
 ```
-
-Create a test ticket.
 
 ```python
 from uuid import uuid4
@@ -162,32 +304,103 @@ from backend.services.ticket_service import create_ticket
 ticket_id = create_ticket(
     thread_id=uuid4(),
     question="I cannot access the internal HR portal.",
+    requester_email="employee@cogniflow.example",
 )
 
 print(ticket_id)
 ```
 
-Verify that:
+### Process the ticket
 
-- A new ticket exists in PostgreSQL.
-- A corresponding outbox event is created.
-- The worker processes the event.
-- The event status changes to `sent`.
-- Mailpit receives the notification.
+1. Open http://localhost:8025.
+2. Locate the new support notification.
+3. Click View & Process Ticket.
+4. Verify the prefilled ticket ID.
+5. Enter a resolution.
+6. Submit the form.
 
-## Event Payload
+Example resolution:
 
-Example webhook request body:
+```text
+Your HR portal access has been restored.
+Please sign out and sign in again using your corporate credentials.
+```
+
+### Verify employee notification
+
+Open Mailpit and verify that the employee receives
+a resolution email containing the original question,
+ticket ID and submitted resolution.
+
+### Verify database events
+
+```bash
+docker compose exec postgres psql -U cogniflow -d cogniflow
+```
+
+Replace the placeholder with the generated ticket ID.
+
+```sql
+SELECT
+    event_type,
+    status,
+    attempts,
+    sent_at,
+    last_error
+FROM outbox_events
+WHERE ticket_id = '<ticket_id>'
+ORDER BY created_at;
+```
+
+Expected results after successful first-attempt delivery:
+
+| Event | Status | Attempts |
+|---|---|---|
+| ticket.created | sent | 1 |
+| ticket.resolved | sent | 1 |
+
+## Event Payloads
+
+### ticket.created
 
 ```json
 {
     "event": "ticket.created",
-    "ticket_id": "c2ff6992-1fb1-45f1-b2d5-6cb26831a35d",
+    "ticket_id": "00000000-0000-4000-8000-000000000001",
     "department": null,
     "status": "open",
     "question": "I cannot access the internal HR portal."
 }
 ```
+
+### ticket.resolved
+
+```json
+{
+    "event": "ticket.resolved",
+    "ticket_id": "00000000-0000-4000-8000-000000000001",
+    "requester_email": "employee@cogniflow.example",
+    "question": "I cannot access the internal HR portal.",
+    "resolution": "Your HR portal access has been restored.",
+    "status": "resolved"
+}
+```
+
+## Ticket Lifecycle
+
+```mermaid
+stateDiagram-v2
+    [*] --> open
+    open --> in_progress
+    in_progress --> resolved
+    resolved --> closed
+    closed --> [*]
+```
+
+The backend validates ticket state transitions.
+
+Tickets without a requester email can still be resolved,
+but no employee notification event is created.
 
 ## Reliability
 
@@ -220,7 +433,7 @@ The notification system implements:
 | 4 | 40 seconds |
 | 5 | Marked as failed |
 
-Worker configuration:
+### Worker Configuration
 
 | Parameter | Value |
 |---|---|
@@ -230,15 +443,17 @@ Worker configuration:
 | Database retry interval | 5 seconds |
 
 The system retries delivery after transient failures.
-Duplicate notifications remain possible if a worker crashes
-after successful delivery but before recording the result.
+
+Duplicate notifications remain possible if a worker
+crashes after successful delivery but before recording
+the result.
 
 ## Automated Tests
 
-Run the notification worker tests.
+Run ticket and notification worker tests.
 
 ```bash
-python -m pytest tests/test_notification_worker.py -v
+python -m pytest tests/test_tickets.py tests/test_notification_worker.py -v
 ```
 
 Run the complete test suite.
@@ -247,11 +462,38 @@ Run the complete test suite.
 python -m pytest -v
 ```
 
-## Security
+Run static code analysis.
+
+```bash
+python -m ruff check .
+```
+
+## Exporting Workflows
+
+After modifying a workflow, export its JSON file
+and place it in `n8n/workflows/`.
+
+Run the sanitization script before committing.
+
+```bash
+python scripts/clean_n8n_workflows.py
+```
+
+The script removes local credential references,
+workflow metadata and pinned execution data.
+
+Review exported files manually for hardcoded secrets
+before committing.
+
+## Security and Limitations
 
 - Webhook authentication uses a shared secret.
 - Credentials are configured separately from exported workflows.
 - Sensitive configuration is loaded from environment variables.
 - Mailpit captures test emails locally.
-
-This configuration is intended for local development.
+- Employee email addresses are supplied by the requester.
+- Production deployment requires authenticated users,
+  authorization checks and verified recipient identities.
+- Restrict access to the resolution form and backend APIs.
+- The local development configuration should only be used
+  on trusted networks.

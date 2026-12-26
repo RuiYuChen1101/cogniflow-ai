@@ -29,6 +29,9 @@ class Settings(BaseSettings):
 
     # n8n
     n8n_webhook_url: str = "http://localhost:5678/webhook/ticket-created"
+    n8n_resolved_webhook_url: str = (
+        "http://localhost:5678/webhook/ticket-resolved"
+    )
     n8n_webhook_token: SecretStr = SecretStr("")
     
     model_config = SettingsConfigDict(

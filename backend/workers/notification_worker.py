@@ -8,7 +8,7 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from backend.db.database import SessionLocal
 from backend.db.models import OutboxEvent
-from backend.services.notification_service import notify_ticket_created
+from backend.services.notification_service import notify_ticket_created, notify_ticket_resolved
 
 MAX_ATTEMPTS = 5
 LEASE_SECONDS = 60
@@ -27,7 +27,7 @@ def process_one() -> str:
             select(OutboxEvent)
             .where(
                 OutboxEvent.status.in_(["pending", "processing"]),
-                OutboxEvent.event_type == "ticket.created",
+                OutboxEvent.event_type.in_(["ticket.created", "ticket.resolved"]),
                 OutboxEvent.available_at <= datetime.now(UTC),
             )
             .order_by(OutboxEvent.available_at, OutboxEvent.id)
@@ -53,6 +53,7 @@ def process_one() -> str:
         )
 
         event_id = event.id
+        event_type = event.event_type
         attempt = event.attempts
         payload = event.payload
 
@@ -63,15 +64,29 @@ def process_one() -> str:
         event_id = event.id
         payload = event.payload
 
+
     # Send notification
     error = None
-
     try:
-        notify_ticket_created(
-            ticket_id=payload["ticket_id"],
-            question=payload["question"],
-            department=payload.get("department"),
-        )
+        if event_type == "ticket.created":
+
+            notify_ticket_created(
+                ticket_id=payload["ticket_id"],
+                question=payload["question"],
+                department=payload.get("department"),
+            )
+
+        elif event_type == "ticket.resolved":
+
+            notify_ticket_resolved(
+                ticket_id=payload["ticket_id"],
+                requester_email=payload["requester_email"],
+                question=payload["question"],
+                resolution=payload["resolution"],
+            )
+
+        else:
+            raise ValueError("Unsupported event type")
 
     except httpx.HTTPStatusError as exc:
         error = f"HTTP {exc.response.status_code}"

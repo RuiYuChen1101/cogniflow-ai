@@ -356,3 +356,114 @@ def test_ticket_created_event(sessions):
             "department": None,
             "status": "open",
         }
+
+
+def test_ticket_resolved_event(sessions):
+
+    ticket_id = ticket_service.create_ticket(
+        thread_id=uuid4(),
+        question="VPN?",
+        requester_email="employee@cogniflow.example",
+    )
+
+    with sessions() as db:
+
+        ticket_service.start_ticket(db, ticket_id)
+
+        ticket_service.resolve_ticket(
+            db,
+            ticket_id,
+            resolution="Please reconnect to the VPN.",
+        )
+
+    with sessions() as db:
+
+        event = db.scalars(
+            select(OutboxEvent).where(
+                OutboxEvent.ticket_id == ticket_id,
+                OutboxEvent.event_type == "ticket.resolved",
+            )
+        ).one()
+
+        assert event.status == "pending"
+        assert event.attempts == 0
+
+        assert event.payload == {
+            "ticket_id": str(ticket_id),
+            "requester_email": "employee@cogniflow.example",
+            "question": "VPN?",
+            "resolution": "Please reconnect to the VPN.",
+            "status": "resolved",
+        }
+
+
+def test_resolve_ticket_without_email(sessions):
+
+    ticket_id = ticket_service.create_ticket(
+        thread_id=uuid4(),
+        question="VPN?",
+    )
+
+    with sessions() as db:
+
+        ticket_service.start_ticket(db, ticket_id)
+
+        ticket = ticket_service.resolve_ticket(
+            db,
+            ticket_id,
+            resolution="Please reconnect to the VPN.",
+        )
+
+        assert ticket.status == "resolved"
+
+    with sessions() as db:
+
+        events = db.scalars(
+            select(OutboxEvent).where(
+                OutboxEvent.ticket_id == ticket_id,
+                OutboxEvent.event_type == "ticket.resolved",
+            )
+        ).all()
+
+        assert len(events) == 0
+
+
+def test_resolve_ticket_twice(sessions):
+
+    ticket_id = ticket_service.create_ticket(
+        thread_id=uuid4(),
+        question="VPN?",
+        requester_email="employee@cogniflow.example",
+    )
+
+    with sessions() as db:
+
+        ticket_service.start_ticket(db, ticket_id)
+
+        ticket_service.resolve_ticket(
+            db,
+            ticket_id,
+            resolution="Please reconnect to the VPN.",
+        )
+
+        with pytest.raises(ticket_service.TicketStatusConflict):
+
+            ticket_service.resolve_ticket(
+                db,
+                ticket_id,
+                resolution="Another resolution.",
+            )
+
+    with sessions() as db:
+
+        events = db.scalars(
+            select(OutboxEvent).where(
+                OutboxEvent.ticket_id == ticket_id,
+                OutboxEvent.event_type == "ticket.resolved",
+            )
+        ).all()
+
+        assert len(events) == 1
+        assert events[0].payload["resolution"] == (
+            "Please reconnect to the VPN."
+        )

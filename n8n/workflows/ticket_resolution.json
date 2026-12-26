@@ -1,0 +1,343 @@
+{
+  "name": "Cogniflow - Ticket Resolution",
+  "nodes": [
+    {
+      "parameters": {
+        "authentication": "basicAuth",
+        "formTitle": "Cogniflow AI - Ticket Resolution",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Ticket ID",
+              "fieldName": "ticket_id",
+              "placeholder": "Enter the ticket ID",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Resolution",
+              "fieldType": "textarea",
+              "fieldName": "resolution",
+              "placeholder": "Describe the solution provided to the employee",
+              "requiredField": true
+            }
+          ]
+        },
+        "responseMode": "lastNode",
+        "options": {
+          "appendAttribution": false,
+          "buttonLabel": "Submit Resolution",
+          "path": "ticket-resolution"
+        }
+      },
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.8,
+      "position": [
+        0,
+        0
+      ],
+      "id": "6a9f60d6-ccb7-454e-b9df-a4785a4e1c58",
+      "name": "On form submission"
+    },
+    {
+      "parameters": {
+        "url": "=http://host.docker.internal:8000/api/tickets/{{ $json.ticket_id }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        224,
+        0
+      ],
+      "id": "6367e257-8606-44a8-a44e-bade55989d59",
+      "name": "Get Ticket"
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.status }}",
+                    "rightValue": "open",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "id": "101881cb-a206-422e-b7e5-0c2651643357"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Open"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "id": "bfd81601-4d8e-48ef-a96c-b2f1da4f1511",
+                    "leftValue": "={{ $json.status }}",
+                    "rightValue": "in_progress",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "In Progress"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "id": "9ad967cd-924b-4d0e-93ba-01ee85d9f639",
+                    "leftValue": "={{ $json.status }}",
+                    "rightValue": "resolved",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Resolved"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "id": "fad1e1e1-8a8c-46ec-a28c-2493d2e3ae4e",
+                    "leftValue": "={{ $json.status }}",
+                    "rightValue": "closed",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Closed"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.5,
+      "position": [
+        432,
+        -32
+      ],
+      "id": "560c39a6-76c8-4df7-9250-e7e6fa8d967e",
+      "name": "Check Ticket Status"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=http://host.docker.internal:8000/api/tickets/{{ $json.id }}/start",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        656,
+        -288
+      ],
+      "id": "616b50f9-b07d-4b32-8ff7-7ac13e2a51c6",
+      "name": "Start Ticket"
+    },
+    {
+      "parameters": {
+        "operation": "completion",
+        "completionTitle": "Ticket Already Resolved",
+        "completionMessage": "This ticket has already been resolved. No changes have been made. Please review the existing resolution before taking further action.",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.form",
+      "typeVersion": 2.6,
+      "position": [
+        848,
+        -128
+      ],
+      "id": "a7ec80a4-645b-4c5c-b3ba-afc45cea2281",
+      "name": "Already Resolved"
+    },
+    {
+      "parameters": {
+        "operation": "completion",
+        "completionTitle": "Ticket Already Closed",
+        "completionMessage": "This ticket has already been closed and can no longer be modified. No further action is required.",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.form",
+      "typeVersion": 2.6,
+      "position": [
+        848,
+        48
+      ],
+      "id": "e036e139-a731-4e5d-8560-5a68a5f42fa9",
+      "name": "Already Closed"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=http://host.docker.internal:8000/api/tickets/{{ $json.id }}/resolve",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "resolution",
+              "value": "={{ $('On form submission').first().json.resolution }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        848,
+        -288
+      ],
+      "id": "d3b47b53-1307-471a-a510-a511d70920e3",
+      "name": "Resolve Ticket"
+    },
+    {
+      "parameters": {
+        "operation": "completion",
+        "completionTitle": "Ticket Resolved Successfully",
+        "completionMessage": "The resolution has been successfully recorded in Cogniflow AI. Thank you for your assistance.",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.form",
+      "typeVersion": 2.6,
+      "position": [
+        1072,
+        -288
+      ],
+      "id": "d3f9d5b4-20e0-4708-b14b-824df990bef6",
+      "name": "Form"
+    }
+  ],
+  "connections": {
+    "On form submission": {
+      "main": [
+        [
+          {
+            "node": "Get Ticket",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Ticket": {
+      "main": [
+        [
+          {
+            "node": "Check Ticket Status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Ticket Status": {
+      "main": [
+        [
+          {
+            "node": "Start Ticket",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Resolve Ticket",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Already Resolved",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Already Closed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Start Ticket": {
+      "main": [
+        [
+          {
+            "node": "Resolve Ticket",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Resolve Ticket": {
+      "main": [
+        [
+          {
+            "node": "Form",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "nodeGroups": []
+}
