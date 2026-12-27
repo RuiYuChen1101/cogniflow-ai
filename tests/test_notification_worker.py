@@ -7,13 +7,14 @@ import pytest
 from sqlalchemy import create_engine, select
 from sqlalchemy.orm import sessionmaker
 
+from backend.core.feedback_token import hash_feedback_token
 from backend.db.models import OutboxEvent, Ticket
 from backend.services import ticket_service
 from backend.workers import notification_worker as worker
 
 
 @pytest.fixture
-def sessions(monkeypatch):
+def sessions(monkeypatch, feedback_key):
 
     engine = create_engine("sqlite://")
 
@@ -265,12 +266,35 @@ def test_resolved_notification_success(
 
     assert worker.process_one() == "idle"
 
+    # Retrieve the decrypted token
+    feedback_token = send_resolved.call_args.kwargs[
+        "feedback_token"
+    ]
+
+    assert isinstance(feedback_token, str)
+    assert feedback_token
+
+    # Verify token against the stored hash
+    with sessions() as db:
+
+        ticket = db.get(Ticket, ticket_id)
+
+        assert ticket is not None
+
+        assert (
+            hash_feedback_token(feedback_token)
+            == ticket.feedback_token_hash
+        )
+
+    # Verify notification arguments
     send_resolved.assert_called_once_with(
         ticket_id=str(ticket_id),
         requester_email="employee@cogniflow.example",
         question="VPN?",
         resolution="Please reconnect to the VPN.",
+        feedback_token=feedback_token,
     )
+
     send.assert_called_once()
 
 
@@ -311,7 +335,16 @@ def test_resolved_notification_retry(
     clock.now.return_value += timedelta(seconds=6)
 
     assert worker.process_one() == "sent"
+    first_token = send_resolved.call_args_list[0].kwargs[
+        "feedback_token"
+    ]
 
+    second_token = send_resolved.call_args_list[1].kwargs[
+        "feedback_token"
+    ]
+
+    assert first_token is not None
+    assert first_token == second_token
     assert send_resolved.call_count == 2
 
     send.assert_called_once()

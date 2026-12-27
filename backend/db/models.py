@@ -107,6 +107,16 @@ class Ticket(Base):
         sa.DateTime(timezone=True),
         nullable=True,
     )
+    
+    feedback_token_hash: Mapped[str | None] = mapped_column(
+        sa.String(64),
+        nullable=True,
+    )
+
+    feedback_token_expires_at: Mapped[datetime | None] = mapped_column(
+        sa.DateTime(timezone=True),
+        nullable=True,
+    )
 
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),

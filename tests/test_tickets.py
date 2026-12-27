@@ -1,4 +1,4 @@
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
 import pytest
@@ -7,6 +7,10 @@ from sqlalchemy import create_engine, select
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
+from backend.core.feedback_token import (
+    decrypt_feedback_token,
+    hash_feedback_token,
+)
 from backend.db.database import get_db
 from backend.db.models import OutboxEvent, Ticket
 from backend.main import app
@@ -17,7 +21,7 @@ URL = "/api/tickets"
 
 # Temporary database
 @pytest.fixture
-def sessions(monkeypatch):
+def sessions(monkeypatch, feedback_key):
 
     engine = create_engine(
         "sqlite://",
@@ -378,6 +382,17 @@ def test_ticket_resolved_event(sessions):
 
     with sessions() as db:
 
+        ticket = db.get(Ticket, ticket_id)
+
+        assert ticket is not None
+        assert ticket.status == "resolved"
+
+        # Verify feedback token information
+        assert ticket.feedback_token_hash is not None
+        assert len(ticket.feedback_token_hash) == 64
+        assert ticket.feedback_token_expires_at is not None
+
+        # Retrieve the resolution event
         event = db.scalars(
             select(OutboxEvent).where(
                 OutboxEvent.ticket_id == ticket_id,
@@ -388,12 +403,22 @@ def test_ticket_resolved_event(sessions):
         assert event.status == "pending"
         assert event.attempts == 0
 
+        # Verify encrypted token
+        encrypted_token = event.payload["encrypted_feedback_token"]
+
+        token = decrypt_feedback_token(encrypted_token)
+
+        assert token != encrypted_token
+        assert hash_feedback_token(token) == ticket.feedback_token_hash
+
+        # Verify notification payload
         assert event.payload == {
             "ticket_id": str(ticket_id),
             "requester_email": "employee@cogniflow.example",
             "question": "VPN?",
             "resolution": "Please reconnect to the VPN.",
             "status": "resolved",
+            "encrypted_feedback_token": encrypted_token,
         }
 
 
@@ -469,127 +494,180 @@ def test_resolve_ticket_twice(sessions):
         )
 
 
-@pytest.mark.parametrize("solved", [True, False])
-def test_ticket_feedback(client, path, solved):
+@pytest.fixture
+def resolved_ticket(sessions):
 
-    # Start ticket
-    client.post(path + "/start")
-
-    # Resolve ticket
-    client.post(
-        path + "/resolve",
-        json={"resolution": "Problem fixed."},
+    ticket_id = ticket_service.create_ticket(
+        thread_id=uuid4(),
+        question="VPN?",
+        requester_email="employee@cogniflow.example",
     )
 
-    # Submit feedback
+    with sessions() as db:
+
+        ticket_service.start_ticket(db, ticket_id)
+
+        ticket_service.resolve_ticket(
+            db,
+            ticket_id,
+            resolution="Please reconnect to the VPN.",
+        )
+
+    with sessions() as db:
+
+        event = db.scalars(
+            select(OutboxEvent).where(
+                OutboxEvent.ticket_id == ticket_id,
+                OutboxEvent.event_type == "ticket.resolved",
+            )
+        ).one()
+
+        token = decrypt_feedback_token(
+            event.payload["encrypted_feedback_token"]
+        )
+
+    return ticket_id, token
+
+
+@pytest.mark.parametrize("solved", [True, False])
+def test_ticket_feedback(client, resolved_ticket, sessions, solved):
+    ticket_id, token = resolved_ticket
+    path = f"{URL}/{ticket_id}"
+
     response = client.post(
         path + "/feedback",
-        json={"solved": solved},
+        json={"solved": solved, "feedback_token": token},
     )
 
     assert response.status_code == 200
-
     data = response.json()
-
     assert data["status"] == "closed"
     assert data["feedback_solved"] is solved
     assert data["feedback_at"] is not None
+    assert "feedback_token" not in data
+    assert "feedback_token_hash" not in data
 
-    # Verify persistence
-    response = client.get(path)
+    saved = client.get(path)
+    assert saved.status_code == 200
+    assert saved.json()["feedback_solved"] is solved
+    assert saved.json()["status"] == "closed"
+    assert saved.json()["feedback_at"] is not None
 
-    assert response.status_code == 200
-    assert response.json()["feedback_solved"] is solved
-    assert response.json()["status"] == "closed"
+    with sessions() as db:
+        ticket = db.get(Ticket, ticket_id)
+        assert ticket.feedback_token_hash is None
+        assert ticket.feedback_token_expires_at is None
 
-def test_duplicate_feedback(client, path):
 
-    client.post(path + "/start")
-
-    client.post(
-        path + "/resolve",
-        json={"resolution": "Problem fixed."},
-    )
-
+def test_duplicate_feedback(client, resolved_ticket):
+    ticket_id, token = resolved_ticket
+    path = f"{URL}/{ticket_id}"
     first = client.post(
         path + "/feedback",
-        json={"solved": False},
+        json={"solved": False, "feedback_token": token},
     )
-
     assert first.status_code == 200
+    original = client.get(path).json()
 
     second = client.post(
         path + "/feedback",
-        json={"solved": True},
+        json={"solved": True, "feedback_token": token},
     )
-
-    assert second.status_code == 409
-
-    assert second.json()["detail"] == (
-        "Feedback has already been submitted"
-    )
-
-    # Preserve original feedback
-    response = client.get(path)
-
-    assert response.json()["feedback_solved"] is False
+    assert second.status_code == 403
+    saved = client.get(path).json()
+    assert saved["feedback_solved"] is False
+    assert saved == original
 
 
-@pytest.mark.parametrize(
-    "status",
-    ["open", "in_progress", "closed"],
-)
-def test_feedback_invalid_status(client, path, status):
-
+@pytest.mark.parametrize("status", ["open", "in_progress", "closed"])
+def test_feedback_without_issued_token(client, path, status):
+    # The path fixture creates a ticket without a requester email.
     if status in ("in_progress", "closed"):
-        client.post(path + "/start")
+        assert client.post(path + "/start").status_code == 200
 
     if status == "closed":
-
-        client.post(
-            path + "/resolve",
-            json={"resolution": "Problem fixed."},
-        )
-
-        client.post(path + "/close")
+        result = client.post(path + "/resolve", json={"resolution": "Fixed."})
+        assert result.status_code == 200
+        assert client.post(path + "/close").status_code == 200
 
     response = client.post(
         path + "/feedback",
-        json={"solved": True},
+        json={"solved": True, "feedback_token": "invalid-token"},
     )
+    assert response.status_code == 403
+    saved = client.get(path).json()
+    assert saved["status"] == status
+    assert saved["feedback_solved"] is None
 
-    assert response.status_code == 409
-
-    assert response.json()["detail"] == (
-        "Only resolved tickets can receive feedback"
-    )
 
 def test_feedback_unknown_ticket(client):
-
     response = client.post(
         f"{URL}/{uuid4()}/feedback",
-        json={"solved": True},
+        json={"solved": True, "feedback_token": "test-token"},
     )
-
     assert response.status_code == 404
 
+
 @pytest.mark.parametrize(
-    "body",
+    "body, field",
     [
-        {},
-        {"solved": None},
-        {"solved": "true"},
-        {"solved": "false"},
-        {"solved": 1},
-        {"solved": 0},
-        {"solved": True, "extra": "invalid"},
+        ({}, "solved"),
+        ({"solved": True}, "feedback_token"),
+        ({"feedback_token": "test-token"}, "solved"),
+        ({"solved": None, "feedback_token": "test-token"}, "solved"),
+        ({"solved": "true", "feedback_token": "test-token"}, "solved"),
+        ({"solved": "false", "feedback_token": "test-token"}, "solved"),
+        ({"solved": 1, "feedback_token": "test-token"}, "solved"),
+        ({"solved": 0, "feedback_token": "test-token"}, "solved"),
+        ({"solved": True, "feedback_token": ""}, "feedback_token"),
+        ({"solved": True, "feedback_token": None}, "feedback_token"),
+        ({"solved": True, "feedback_token": "a" * 257}, "feedback_token"),
+        ({"solved": True, "feedback_token": "test-token", "extra": 1}, "extra"),
     ],
 )
-def test_feedback_invalid_request(client, path, body):
+def test_feedback_invalid_request(client, path, body, field):
+    response = client.post(path + "/feedback", json=body)
+    assert response.status_code == 422
+    assert any(err["loc"][-1] == field for err in response.json()["detail"])
 
+
+def test_feedback_wrong_token(client, resolved_ticket):
+    ticket_id, _ = resolved_ticket
+    path = f"{URL}/{ticket_id}"
     response = client.post(
         path + "/feedback",
-        json=body,
+        json={"solved": True, "feedback_token": "wrong-token"},
     )
+    assert response.status_code == 403
+    saved = client.get(path).json()
+    assert saved["status"] == "resolved"
+    assert saved["feedback_solved"] is None
 
-    assert response.status_code == 422
+
+def test_feedback_expired_token(client, resolved_ticket, sessions):
+    ticket_id, token = resolved_ticket
+    with sessions.begin() as db:
+        ticket = db.get(Ticket, ticket_id)
+        ticket.feedback_token_expires_at = datetime.now(UTC) - timedelta(days=1)
+
+    path = f"{URL}/{ticket_id}"
+    response = client.post(
+        path + "/feedback",
+        json={"solved": True, "feedback_token": token},
+    )
+    assert response.status_code == 403
+    saved = client.get(path).json()
+    assert saved["status"] == "resolved"
+    assert saved["feedback_solved"] is None
+
+
+def test_feedback_closed_ticket(client, resolved_ticket):
+    ticket_id, token = resolved_ticket
+    path = f"{URL}/{ticket_id}"
+    assert client.post(path + "/close").status_code == 200
+    response = client.post(
+        path + "/feedback",
+        json={"solved": True, "feedback_token": token},
+    )
+    assert response.status_code == 409
+    assert client.get(path).json()["feedback_solved"] is None

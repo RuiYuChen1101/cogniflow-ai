@@ -5,11 +5,19 @@ from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
+from backend.core.feedback_token import (
+    encrypt_feedback_token,
+    generate_feedback_token,
+    get_feedback_token_expiration,
+    hash_feedback_token,
+    verify_feedback_token,
+)
 from backend.db.database import SessionLocal
 from backend.db.models import OutboxEvent, Ticket
 
 
 # Insert a ticket with unique thread id
+# Next Step Notification Worker
 def create_ticket(
     thread_id: UUID,
     question: str,
@@ -60,6 +68,8 @@ def create_ticket(
 class TicketStatusConflict(Exception):
     pass
 
+class InvalidFeedbackToken(Exception):
+    pass
 
 # Start to procecess a ticket
 def start_ticket(
@@ -95,7 +105,7 @@ def start_ticket(
 def resolve_ticket(
     db: Session,
     ticket_id: UUID,
-    resolution: str
+    resolution: str,
 ) -> Ticket | None:
 
     with db.begin():
@@ -103,7 +113,7 @@ def resolve_ticket(
         ticket = db.get(
             Ticket,
             ticket_id,
-            with_for_update=True
+            with_for_update=True,
         )
 
         if ticket is None:
@@ -116,11 +126,19 @@ def resolve_ticket(
             )
 
         ticket.resolution = resolution
-
         ticket.status = "resolved"
-        
+
         if ticket.requester_email:
 
+            token = generate_feedback_token()
+            ticket.feedback_token_hash = hash_feedback_token(token)
+            ticket.feedback_token_expires_at = (
+                get_feedback_token_expiration()
+            )
+
+            encrypted_token = encrypt_feedback_token(token)
+
+            # Create notification event
             event = OutboxEvent(
                 ticket_id=ticket.id,
                 event_type="ticket.resolved",
@@ -130,6 +148,7 @@ def resolve_ticket(
                     "question": ticket.question,
                     "resolution": ticket.resolution,
                     "status": ticket.status,
+                    "encrypted_feedback_token": encrypted_token,
                 },
             )
 
@@ -171,6 +190,7 @@ def submit_ticket_feedback(
     db: Session,
     ticket_id: UUID,
     solved: bool,
+    feedback_token: str,
 ) -> Ticket | None:
 
     with db.begin():
@@ -183,6 +203,16 @@ def submit_ticket_feedback(
 
         if ticket is None:
             return None
+
+        if (ticket.feedback_token_hash is None or ticket.feedback_token_expires_at is None):
+            raise InvalidFeedbackToken(
+                "Invalid or expired feedback token"
+            )
+
+        if not verify_feedback_token(token=feedback_token, stored_hash=ticket.feedback_token_hash, expires_at=ticket.feedback_token_expires_at,):
+            raise InvalidFeedbackToken(
+                "Invalid or expired feedback token"
+            )
 
         if ticket.feedback_solved is not None:
 
@@ -198,6 +228,9 @@ def submit_ticket_feedback(
 
         ticket.feedback_solved = solved
         ticket.feedback_at = datetime.now(UTC)
+
+        ticket.feedback_token_hash = None
+        ticket.feedback_token_expires_at = None
 
         ticket.status = "closed"
 

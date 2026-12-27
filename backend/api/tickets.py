@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 from backend.db.database import get_db
 from backend.db.models import Ticket
 from backend.services.ticket_service import (
+    InvalidFeedbackToken,
     TicketStatusConflict,
     close_ticket,
     resolve_ticket,
@@ -68,6 +69,11 @@ class TicketFeedbackRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     solved: StrictBool
+
+    feedback_token: str = Field(
+        min_length=1,
+        max_length=256,
+    )
 
 # List tickets
 @router.get("", response_model=list[TicketResponse])
@@ -171,6 +177,14 @@ def start_ticket_endpoint(
         raise HTTPException(
             status_code=409,
             detail=str(error)
+        ) from error
+
+
+    except InvalidFeedbackToken as error:
+
+        raise HTTPException(
+            status_code=403,
+            detail=str(error),
         ) from error
 
     except SQLAlchemyError as error:
@@ -291,6 +305,7 @@ def submit_ticket_feedback_endpoint(
             db=db,
             ticket_id=ticket_id,
             solved=request.solved,
+            feedback_token=request.feedback_token,
         )
 
     except TicketStatusConflict as error:
@@ -300,11 +315,19 @@ def submit_ticket_feedback_endpoint(
             detail=str(error),
         ) from error
 
+    
     except SQLAlchemyError as error:
 
         raise HTTPException(
             status_code=503,
             detail="Ticket database unavailable",
+        ) from error
+
+    except InvalidFeedbackToken as error:
+
+        raise HTTPException(
+            status_code=403,
+            detail=str(error),
         ) from error
 
     if ticket is None:

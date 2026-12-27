@@ -27,7 +27,7 @@ def _send_webhook(
     response.raise_for_status()
 
 
-# Notify human support about a new ticket
+# Notify assistant support about a new ticket
 def notify_ticket_created(
     *,
     ticket_id: str,
@@ -49,13 +49,14 @@ def notify_ticket_created(
     )
 
 
-# Notify the employee about the resolution
+# Notify the user about the resolution
 def notify_ticket_resolved(
     *,
     ticket_id: str,
     requester_email: str,
     question: str,
     resolution: str,
+    feedback_token: str | None = None,
 ) -> None:
 
     payload = {
@@ -65,6 +66,7 @@ def notify_ticket_resolved(
         "question": question,
         "resolution": resolution,
         "status": "resolved",
+        "feedback_token": feedback_token,
     }
 
     _send_webhook(

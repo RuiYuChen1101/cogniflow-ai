@@ -33,6 +33,8 @@ class Settings(BaseSettings):
         "http://localhost:5678/webhook/ticket-resolved"
     )
     n8n_webhook_token: SecretStr = SecretStr("")
+
+    feedback_encryption_key: SecretStr = SecretStr("")
     
     model_config = SettingsConfigDict(
         env_file=".env",
