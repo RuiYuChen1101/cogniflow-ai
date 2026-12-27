@@ -8,7 +8,7 @@ def test_ollama_generate(monkeypatch):
     def mock_post(url, json, timeout):
 
         assert url == "http://localhost:11434/api/chat"
-        assert json["model"] == "qwen3:1.7b"
+        assert json["model"] == "qwen3:4b-instruct-2507-q4_K_M"
         assert json["messages"][0]["content"] == "Hello"
 
         return httpx.Response(

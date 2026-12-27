@@ -7,7 +7,7 @@ class OllamaProvider(LLMProvider):
 
     def __init__(
         self,
-        model: str = "qwen3:1.7b",
+        model: str = "qwen3:4b-instruct-2507-q4_K_M",
         base_url: str = "http://localhost:11434"
     ):
         self.model = model

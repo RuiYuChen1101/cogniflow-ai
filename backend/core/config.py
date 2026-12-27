@@ -11,7 +11,7 @@ class Settings(BaseSettings):
 
     llm_provider: str = "ollama"
     ollama_base_url: str = "http://localhost:11434"
-    llm_model: str = "qwen3:1.7b"
+    llm_model: str = "qwen3:4b-instruct-2507-q4_K_M"
     embedding_model: str = "nomic-embed-text"
 
     openai_api_key: str = ""
