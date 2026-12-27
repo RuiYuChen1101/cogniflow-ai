@@ -1,0 +1,61 @@
+{
+  "name": "Cogniflow - Ticket Resolved Notification",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "ticket-resolved",
+        "authentication": "headerAuth",
+        "responseMode": "lastNode",
+        "responseData": "noData",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.3,
+      "position": [
+        0,
+        0
+      ],
+      "id": "a776704a-39ac-4a93-b7d1-672fb57c33ab",
+      "name": "Ticket Resolved Webhook"
+    },
+    {
+      "parameters": {
+        "fromEmail": "notifications@cogniflow.example",
+        "toEmail": "={{ $json.body.requester_email }}",
+        "subject": "=[Cogniflow AI] Ticket Resolved - {{ $json.body.ticket_id }}",
+        "html": "=<div style=\"background:#f4f6f9;padding:30px;font-family:Arial,sans-serif;\">\n\n  <div style=\"max-width:650px;margin:auto;background:#ffffff;\n              border-radius:10px;overflow:hidden;\">\n\n    <div style=\"background:#1e293b;color:white;padding:24px;\">\n      <h2 style=\"margin:0;\">Cogniflow AI</h2>\n    </div>\n\n    <div style=\"padding:30px;\">\n\n      <h2 style=\"color:#1e293b;\">\n        Your Support Ticket Has Been Resolved\n      </h2>\n\n      <p>Hello,</p>\n\n      <p>\n        Our support team has reviewed your request\n        and provided the following resolution.\n      </p>\n\n      <hr style=\"border:0;border-top:1px solid #e2e8f0;\">\n\n      <p>\n        <strong>Ticket ID:</strong>\n        {{ $json.body.ticket_id }}\n      </p>\n\n      <p>\n        <strong>Status:</strong>\n        <span style=\"color:#16a34a;font-weight:bold;\">\n          RESOLVED\n        </span>\n      </p>\n\n      <p><strong>Your Question:</strong></p>\n\n      <div style=\"background:#f1f5f9;padding:16px;\n                  border-radius:6px;white-space:pre-wrap;\">{{ $json.body.question.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;') }}</div>\n\n      <p><strong>Resolution:</strong></p>\n\n      <div style=\"background:#f0fdf4;padding:16px;\n                  border-left:4px solid #16a34a;\n                  border-radius:6px;white-space:pre-wrap;\">{{ $json.body.resolution.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;') }}</div>\n\n      {{\n        $json.body.feedback_token\n        ? `\n        <div style=\"text-align:center;margin:32px 0;\n                    padding:24px;background:#f8fafc;\n                    border-radius:10px;\">\n\n          <h3 style=\"color:#1e293b;margin-top:0;\">\n            Did this solution resolve your issue?\n          </h3>\n\n          <p style=\"color:#64748b;font-size:14px;\">\n            Your feedback helps us improve our support services.\n          </p>\n\n          <div style=\"margin-top:24px;\">\n\n            <a href=\"http://localhost:8000/feedback#ticket_id=${encodeURIComponent($json.body.ticket_id)}&amp;feedback_token=${encodeURIComponent($json.body.feedback_token)}&amp;solved=true\"\n               style=\"display:inline-block;background:#16a34a;\n                      color:#ffffff;padding:14px 24px;\n                      border-radius:7px;text-decoration:none;\n                      font-weight:bold;margin:5px;\">\n              Yes, Solved\n            </a>\n\n            <a href=\"http://localhost:8000/feedback#ticket_id=${encodeURIComponent($json.body.ticket_id)}&amp;feedback_token=${encodeURIComponent($json.body.feedback_token)}&amp;solved=false\"\n               style=\"display:inline-block;background:#dc2626;\n                      color:#ffffff;padding:14px 24px;\n                      border-radius:7px;text-decoration:none;\n                      font-weight:bold;margin:5px;\">\n              No, Not Solved\n            </a>\n\n          </div>\n\n          <p style=\"font-size:12px;color:#64748b;margin-top:20px;\">\n            This feedback link is valid for 7 days from ticket\n            resolution and can only be used once.\n          </p>\n\n          <p style=\"font-size:12px;color:#64748b;\">\n            Submitting your feedback will close this ticket.\n          </p>\n\n        </div>\n        `\n        : ''\n      }}\n\n      <p>\n        If the issue persists, please contact\n        our support team and reference your ticket ID.\n      </p>\n\n      <p>\n        Best regards,<br>\n        <strong>Cogniflow AI Support Team</strong>\n      </p>\n\n      <hr style=\"border:0;border-top:1px solid #e2e8f0;\">\n\n      <p style=\"font-size:12px;color:#64748b;\">\n        Cogniflow AI | Automated Notification System\n      </p>\n\n    </div>\n  </div>\n</div>",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.2,
+      "position": [
+        224,
+        0
+      ],
+      "id": "77d3272f-8829-4dcc-854e-3e02b5e9f16a",
+      "name": "Send Resolution Email"
+    }
+  ],
+  "connections": {
+    "Ticket Resolved Webhook": {
+      "main": [
+        [
+          {
+            "node": "Send Resolution Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "nodeGroups": []
+}
