@@ -1,13 +1,152 @@
 {
-  "name": "Cogniflow - Ticket Resolved Notification",
+  "name": "Cogniflow - Ticket Feedback",
   "nodes": [
     {
       "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.statusCode }}",
+                    "rightValue": 200,
+                    "operator": {
+                      "type": "number",
+                      "operation": "equals"
+                    },
+                    "id": "f4088325-9006-4c47-91b1-d9777304999c"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Success"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "id": "02291ac4-14cf-4a60-80e3-23cefd392093",
+                    "leftValue": "={{ $json.statusCode }}",
+                    "rightValue": 403,
+                    "operator": {
+                      "type": "number",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Invalid Token"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "id": "f5d1c2e5-e9ed-4648-bca8-77c91de45f5f",
+                    "leftValue": "={{ $json.statusCode }}",
+                    "rightValue": 404,
+                    "operator": {
+                      "type": "number",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Not Found"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "id": "bbf61d3b-9222-4eba-afa0-1096dff45425",
+                    "leftValue": "={{ $json.statusCode }}",
+                    "rightValue": 409,
+                    "operator": {
+                      "type": "number",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Conflict"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra"
+        }
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.5,
+      "position": [
+        432,
+        -48
+      ],
+      "id": "998afd3c-02ae-4792-a202-22b3b8aacd36",
+      "name": "Check Feedback Response"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=http://host.docker.internal:8000/api/tickets/{{ $json.body.ticket_id }}/feedback",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{\n  {\n    solved: $json.body.solved === \"true\"\n      ? true\n      : $json.body.solved === \"false\"\n        ? false\n        : null,\n    feedback_token: $json.body.feedback_token\n  }\n}}",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true,
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        224,
+        0
+      ],
+      "id": "08b4b2db-7fa5-4b25-bee3-0d0fd1c46fe7",
+      "name": "Submit Ticket Feedback"
+    },
+    {
+      "parameters": {
         "httpMethod": "POST",
-        "path": "ticket-resolved",
-        "authentication": "headerAuth",
-        "responseMode": "lastNode",
-        "responseData": "noData",
+        "path": "ticket-feedback",
+        "responseMode": "responseNode",
         "options": {}
       },
       "type": "n8n-nodes-base.webhook",
@@ -16,35 +155,151 @@
         0,
         0
       ],
-      "id": "a776704a-39ac-4a93-b7d1-672fb57c33ab",
-      "name": "Ticket Resolved Webhook"
+      "id": "3100a874-30b6-4ca7-9bd6-7b7478bf3d8e",
+      "name": "Webhook"
     },
     {
       "parameters": {
-        "fromEmail": "notifications@cogniflow.example",
-        "toEmail": "={{ $json.body.requester_email }}",
-        "subject": "=[Cogniflow AI] Ticket Resolved - {{ $json.body.ticket_id }}",
-        "html": "=<div style=\"background:#f4f6f9;padding:30px;font-family:Arial,sans-serif;\">\n\n  <div style=\"max-width:650px;margin:auto;background:#ffffff;\n              border-radius:10px;overflow:hidden;\">\n\n    <div style=\"background:#1e293b;color:white;padding:24px;\">\n      <h2 style=\"margin:0;\">Cogniflow AI</h2>\n    </div>\n\n    <div style=\"padding:30px;\">\n\n      <h2 style=\"color:#1e293b;\">\n        Your Support Ticket Has Been Resolved\n      </h2>\n\n      <p>Hello,</p>\n\n      <p>\n        Our support team has reviewed your request\n        and provided the following resolution.\n      </p>\n\n      <hr style=\"border:0;border-top:1px solid #e2e8f0;\">\n\n      <p>\n        <strong>Ticket ID:</strong>\n        {{ $json.body.ticket_id }}\n      </p>\n\n      <p>\n        <strong>Status:</strong>\n        <span style=\"color:#16a34a;font-weight:bold;\">\n          RESOLVED\n        </span>\n      </p>\n\n      <p><strong>Your Question:</strong></p>\n\n      <div style=\"background:#f1f5f9;padding:16px;\n                  border-radius:6px;white-space:pre-wrap;\">{{ $json.body.question.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;') }}</div>\n\n      <p><strong>Resolution:</strong></p>\n\n      <div style=\"background:#f0fdf4;padding:16px;\n                  border-left:4px solid #16a34a;\n                  border-radius:6px;white-space:pre-wrap;\">{{ $json.body.resolution.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;') }}</div>\n\n      {{\n        $json.body.feedback_token\n        ? `\n        <div style=\"text-align:center;margin:32px 0;\n                    padding:24px;background:#f8fafc;\n                    border-radius:10px;\">\n\n          <h3 style=\"color:#1e293b;margin-top:0;\">\n            Did this solution resolve your issue?\n          </h3>\n\n          <p style=\"color:#64748b;font-size:14px;\">\n            Your feedback helps us improve our support services.\n          </p>\n\n          <div style=\"margin-top:24px;\">\n\n            <a href=\"http://localhost:8000/feedback#ticket_id=${encodeURIComponent($json.body.ticket_id)}&amp;feedback_token=${encodeURIComponent($json.body.feedback_token)}&amp;solved=true\"\n               style=\"display:inline-block;background:#16a34a;\n                      color:#ffffff;padding:14px 24px;\n                      border-radius:7px;text-decoration:none;\n                      font-weight:bold;margin:5px;\">\n              Yes, Solved\n            </a>\n\n            <a href=\"http://localhost:8000/feedback#ticket_id=${encodeURIComponent($json.body.ticket_id)}&amp;feedback_token=${encodeURIComponent($json.body.feedback_token)}&amp;solved=false\"\n               style=\"display:inline-block;background:#dc2626;\n                      color:#ffffff;padding:14px 24px;\n                      border-radius:7px;text-decoration:none;\n                      font-weight:bold;margin:5px;\">\n              No, Not Solved\n            </a>\n\n          </div>\n\n          <p style=\"font-size:12px;color:#64748b;margin-top:20px;\">\n            This feedback link is valid for 7 days from ticket\n            resolution and can only be used once.\n          </p>\n\n          <p style=\"font-size:12px;color:#64748b;\">\n            Submitting your feedback will close this ticket.\n          </p>\n\n        </div>\n        `\n        : ''\n      }}\n\n      <p>\n        If the issue persists, please contact\n        our support team and reference your ticket ID.\n      </p>\n\n      <p>\n        Best regards,<br>\n        <strong>Cogniflow AI Support Team</strong>\n      </p>\n\n      <hr style=\"border:0;border-top:1px solid #e2e8f0;\">\n\n      <p style=\"font-size:12px;color:#64748b;\">\n        Cogniflow AI | Automated Notification System\n      </p>\n\n    </div>\n  </div>\n</div>",
+        "respondWith": "text",
+        "responseBody": "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n  <meta charset=\"UTF-8\">\n  <meta name=\"viewport\"\n        content=\"width=device-width, initial-scale=1.0\">\n\n  <title>Cogniflow AI - Feedback</title>\n\n  <style>\n    * {\n      box-sizing: border-box;\n    }\n\n    body {\n      margin: 0;\n      font-family: Arial, sans-serif;\n      background: #f4f6f9;\n      display: flex;\n      justify-content: center;\n      align-items: center;\n      min-height: 100vh;\n      padding: 20px;\n    }\n\n    .card {\n      background: white;\n      max-width: 520px;\n      width: 100%;\n      padding: 42px 32px;\n      border-radius: 16px;\n      text-align: center;\n      box-shadow: 0 4px 20px rgba(0,0,0,0.07);\n    }\n\n    .brand {\n      font-size: 18px;\n      font-weight: bold;\n      color: #2563eb;\n      margin-bottom: 30px;\n    }\n\n    .icon {\n      width: 72px;\n      height: 72px;\n      margin: 0 auto 24px;\n      border-radius: 50%;\n      background: #dcfce7;\n      color: #16a34a;\n      font-size: 42px;\n      line-height: 72px;\n    }\n\n    h1 {\n      font-size: 24px;\n      color: #1e293b;\n      margin-bottom: 18px;\n    }\n\n    p {\n      font-size: 16px;\n      color: #64748b;\n      line-height: 1.6;\n    }\n\n    .footer {\n      margin-top: 30px;\n      padding-top: 20px;\n      border-top: 1px solid #e2e8f0;\n      font-size: 13px;\n      color: #94a3b8;\n    }\n  </style>\n</head>\n\n<body>\n  <div class=\"card\">\n\n    <div class=\"brand\">Cogniflow AI</div>\n\n    <div class=\"icon\">✓</div>\n\n    <h1>Thank You for Your Feedback</h1>\n\n    <p>\n      Your feedback has been successfully recorded\n      and your support ticket has been closed.\n    </p>\n\n    <p>\n      Your response helps us improve our AI\n      knowledge base and deliver better support\n      in the future.\n    </p>\n\n    <div class=\"footer\">\n      You can now close this window.\n    </div>\n\n  </div>\n</body>\n</html>",
         "options": {
-          "appendAttribution": false
+          "responseCode": 200
         }
       },
-      "type": "n8n-nodes-base.emailSend",
-      "typeVersion": 2.2,
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
       "position": [
-        224,
-        0
+        656,
+        -384
       ],
-      "id": "77d3272f-8829-4dcc-854e-3e02b5e9f16a",
-      "name": "Send Resolution Email"
+      "id": "df817613-ef4d-488f-8732-e61a492f78e1",
+      "name": "Feedback Success"
+    },
+    {
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n  <meta charset=\"UTF-8\">\n  <meta name=\"viewport\"\n        content=\"width=device-width, initial-scale=1.0\">\n\n  <title>Cogniflow AI - Feedback Unavailable</title>\n\n  <style>\n    * {\n      box-sizing: border-box;\n    }\n\n    body {\n      margin: 0;\n      font-family: Arial, sans-serif;\n      background: #f4f6f9;\n      display: flex;\n      justify-content: center;\n      align-items: center;\n      min-height: 100vh;\n      padding: 20px;\n    }\n\n    .card {\n      background: white;\n      max-width: 520px;\n      width: 100%;\n      padding: 42px 32px;\n      border-radius: 16px;\n      text-align: center;\n      box-shadow: 0 4px 20px rgba(0,0,0,0.07);\n    }\n\n    .brand {\n      font-size: 18px;\n      font-weight: bold;\n      color: #2563eb;\n      margin-bottom: 30px;\n    }\n\n    .icon {\n      width: 72px;\n      height: 72px;\n      margin: 0 auto 24px;\n      border-radius: 50%;\n      background: #fef3c7;\n      color: #d97706;\n      font-size: 42px;\n      font-weight: bold;\n      line-height: 72px;\n    }\n\n    h1 {\n      font-size: 24px;\n      color: #1e293b;\n      margin-bottom: 18px;\n    }\n\n    p {\n      font-size: 16px;\n      color: #64748b;\n      line-height: 1.6;\n    }\n\n    .footer {\n      margin-top: 30px;\n      padding-top: 20px;\n      border-top: 1px solid #e2e8f0;\n      font-size: 13px;\n      color: #94a3b8;\n    }\n  </style>\n</head>\n\n<body>\n  <div class=\"card\">\n\n    <div class=\"brand\">Cogniflow AI</div>\n\n    <div class=\"icon\">!</div>\n\n    <h1>Feedback Link Unavailable</h1>\n\n    <p>\n      This feedback link is invalid, has expired\n      or has already been used.\n    </p>\n\n    <p>\n      Please contact our support team if you\n      require further assistance.\n    </p>\n\n    <div class=\"footer\">\n      You can now close this window.\n    </div>\n\n  </div>\n</body>\n</html>",
+        "options": {
+          "responseCode": 403
+        }
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        720,
+        -192
+      ],
+      "id": "223c395d-0cc3-4fc1-9445-41fb555e6d43",
+      "name": "Invalid Feedback Token"
+    },
+    {
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n  <meta charset=\"UTF-8\">\n  <meta name=\"viewport\"\n        content=\"width=device-width, initial-scale=1.0\">\n\n  <title>Cogniflow AI - Ticket Not Found</title>\n\n  <style>\n    * {\n      box-sizing: border-box;\n    }\n\n    body {\n      margin: 0;\n      font-family: Arial, sans-serif;\n      background: #f4f6f9;\n      display: flex;\n      justify-content: center;\n      align-items: center;\n      min-height: 100vh;\n      padding: 20px;\n    }\n\n    .card {\n      background: white;\n      max-width: 520px;\n      width: 100%;\n      padding: 42px 32px;\n      border-radius: 16px;\n      text-align: center;\n      box-shadow: 0 4px 20px rgba(0,0,0,0.07);\n    }\n\n    .brand {\n      font-size: 18px;\n      font-weight: bold;\n      color: #2563eb;\n      margin-bottom: 30px;\n    }\n\n    .icon {\n      width: 72px;\n      height: 72px;\n      margin: 0 auto 24px;\n      border-radius: 50%;\n      background: #fee2e2;\n      color: #dc2626;\n      font-size: 42px;\n      font-weight: bold;\n      line-height: 72px;\n    }\n\n    h1 {\n      font-size: 24px;\n      color: #1e293b;\n      margin-bottom: 18px;\n    }\n\n    p {\n      font-size: 16px;\n      color: #64748b;\n      line-height: 1.6;\n    }\n\n    .footer {\n      margin-top: 30px;\n      padding-top: 20px;\n      border-top: 1px solid #e2e8f0;\n      font-size: 13px;\n      color: #94a3b8;\n    }\n  </style>\n</head>\n\n<body>\n  <div class=\"card\">\n\n    <div class=\"brand\">Cogniflow AI</div>\n\n    <div class=\"icon\">×</div>\n\n    <h1>Ticket Not Found</h1>\n\n    <p>\n      We could not find the support ticket\n      associated with this feedback link.\n    </p>\n\n    <p>\n      Please contact our support team\n      for further assistance.\n    </p>\n\n    <div class=\"footer\">\n      You can now close this window.\n    </div>\n\n  </div>\n</body>\n</html>",
+        "options": {
+          "responseCode": 404
+        }
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        720,
+        -16
+      ],
+      "id": "dfba4a92-eed9-45dd-a981-f42fbe8c325a",
+      "name": "Ticket Not Found"
+    },
+    {
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n  <meta charset=\"UTF-8\">\n  <meta name=\"viewport\"\n        content=\"width=device-width, initial-scale=1.0\">\n\n  <title>Cogniflow AI - Feedback Conflict</title>\n\n  <style>\n    * {\n      box-sizing: border-box;\n    }\n\n    body {\n      margin: 0;\n      font-family: Arial, sans-serif;\n      background: #f4f6f9;\n      display: flex;\n      justify-content: center;\n      align-items: center;\n      min-height: 100vh;\n      padding: 20px;\n    }\n\n    .card {\n      background: white;\n      max-width: 520px;\n      width: 100%;\n      padding: 42px 32px;\n      border-radius: 16px;\n      text-align: center;\n      box-shadow: 0 4px 20px rgba(0,0,0,0.07);\n    }\n\n    .brand {\n      font-size: 18px;\n      font-weight: bold;\n      color: #2563eb;\n      margin-bottom: 30px;\n    }\n\n    .icon {\n      width: 72px;\n      height: 72px;\n      margin: 0 auto 24px;\n      border-radius: 50%;\n      background: #fef3c7;\n      color: #d97706;\n      font-size: 42px;\n      font-weight: bold;\n      line-height: 72px;\n    }\n\n    h1 {\n      font-size: 24px;\n      color: #1e293b;\n      margin-bottom: 18px;\n    }\n\n    p {\n      font-size: 16px;\n      color: #64748b;\n      line-height: 1.6;\n    }\n\n    .footer {\n      margin-top: 30px;\n      padding-top: 20px;\n      border-top: 1px solid #e2e8f0;\n      font-size: 13px;\n      color: #94a3b8;\n    }\n  </style>\n</head>\n\n<body>\n  <div class=\"card\">\n\n    <div class=\"brand\">Cogniflow AI</div>\n\n    <div class=\"icon\">!</div>\n\n    <h1>Feedback Cannot Be Submitted</h1>\n\n    <p>\n      This ticket is no longer in a state\n      that allows feedback.\n    </p>\n\n    <p>\n      Please contact our support team\n      if you need further assistance.\n    </p>\n\n    <div class=\"footer\">\n      You can now close this window.\n    </div>\n\n  </div>\n</body>\n</html>",
+        "options": {
+          "responseCode": 409
+        }
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        720,
+        144
+      ],
+      "id": "96a9193e-390d-4681-a94b-fa2dbc426cd3",
+      "name": "Feedback Conflict"
+    },
+    {
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n  <meta charset=\"UTF-8\">\n  <meta name=\"viewport\"\n        content=\"width=device-width, initial-scale=1.0\">\n\n  <title>Cogniflow AI - Feedback Error</title>\n\n  <style>\n    * {\n      box-sizing: border-box;\n    }\n\n    body {\n      margin: 0;\n      font-family: Arial, sans-serif;\n      background: #f4f6f9;\n      display: flex;\n      justify-content: center;\n      align-items: center;\n      min-height: 100vh;\n      padding: 20px;\n    }\n\n    .card {\n      background: white;\n      max-width: 520px;\n      width: 100%;\n      padding: 42px 32px;\n      border-radius: 16px;\n      text-align: center;\n      box-shadow: 0 4px 20px rgba(0,0,0,0.07);\n    }\n\n    .brand {\n      font-size: 18px;\n      font-weight: bold;\n      color: #2563eb;\n      margin-bottom: 30px;\n    }\n\n    .icon {\n      width: 72px;\n      height: 72px;\n      margin: 0 auto 24px;\n      border-radius: 50%;\n      background: #fee2e2;\n      color: #dc2626;\n      font-size: 42px;\n      font-weight: bold;\n      line-height: 72px;\n    }\n\n    h1 {\n      font-size: 24px;\n      color: #1e293b;\n      margin-bottom: 18px;\n    }\n\n    p {\n      font-size: 16px;\n      color: #64748b;\n      line-height: 1.6;\n    }\n\n    .footer {\n      margin-top: 30px;\n      padding-top: 20px;\n      border-top: 1px solid #e2e8f0;\n      font-size: 13px;\n      color: #94a3b8;\n    }\n  </style>\n</head>\n\n<body>\n  <div class=\"card\">\n\n    <div class=\"brand\">Cogniflow AI</div>\n\n    <div class=\"icon\">×</div>\n\n    <h1>Something Went Wrong</h1>\n\n    <p>\n      We were unable to process your feedback.\n    </p>\n\n    <p>\n      Please try again later or contact\n      our support team if the problem persists.\n    </p>\n\n    <div class=\"footer\">\n      Cogniflow AI Support Team\n    </div>\n\n  </div>\n</body>\n</html>",
+        "options": {
+          "responseCode": 500
+        }
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        640,
+        304
+      ],
+      "id": "4049241a-03d6-40b0-938d-3cdd23c66fc0",
+      "name": "Feedback Error"
     }
   ],
   "connections": {
-    "Ticket Resolved Webhook": {
+    "Check Feedback Response": {
       "main": [
         [
           {
-            "node": "Send Resolution Email",
+            "node": "Feedback Success",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Invalid Feedback Token",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Ticket Not Found",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Feedback Conflict",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Feedback Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Submit Ticket Feedback": {
+      "main": [
+        [
+          {
+            "node": "Check Feedback Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Submit Ticket Feedback",
             "type": "main",
             "index": 0
           }
