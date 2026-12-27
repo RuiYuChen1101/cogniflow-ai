@@ -62,7 +62,7 @@ def respond(state: SupportState):
         "status": "answered"
     }
 
-# Node human confirm
+# Node Confirm to Apply Assistant Help
 def confirm(state: SupportState, config: RunnableConfig):
 
     decision = interrupt({

@@ -1,3 +1,4 @@
+from datetime import UTC, datetime
 from uuid import UUID
 
 from sqlalchemy import select
@@ -159,6 +160,44 @@ def close_ticket(
             raise TicketStatusConflict(
                 "Only resolved tickets can be closed"
             )
+
+        ticket.status = "closed"
+
+    return ticket
+
+
+# Submit feedback and close the ticket
+def submit_ticket_feedback(
+    db: Session,
+    ticket_id: UUID,
+    solved: bool,
+) -> Ticket | None:
+
+    with db.begin():
+
+        ticket = db.get(
+            Ticket,
+            ticket_id,
+            with_for_update=True,
+        )
+
+        if ticket is None:
+            return None
+
+        if ticket.feedback_solved is not None:
+
+            raise TicketStatusConflict(
+                "Feedback has already been submitted"
+            )
+
+        if ticket.status != "resolved":
+
+            raise TicketStatusConflict(
+                "Only resolved tickets can receive feedback"
+            )
+
+        ticket.feedback_solved = solved
+        ticket.feedback_at = datetime.now(UTC)
 
         ticket.status = "closed"
 

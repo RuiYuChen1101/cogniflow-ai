@@ -98,6 +98,16 @@ class Ticket(Base):
         nullable=True
     )
 
+    feedback_solved: Mapped[bool | None] = mapped_column(
+        sa.Boolean,
+        nullable=True,
+    )
+
+    feedback_at: Mapped[datetime | None] = mapped_column(
+        sa.DateTime(timezone=True),
+        nullable=True,
+    )
+
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         server_default=func.now(),

@@ -3,7 +3,7 @@ from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, StrictBool
 from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
@@ -15,6 +15,7 @@ from backend.services.ticket_service import (
     close_ticket,
     resolve_ticket,
     start_ticket,
+    submit_ticket_feedback,
 )
 
 router = APIRouter(
@@ -45,6 +46,8 @@ class TicketResponse(BaseModel):
     department: str | None
     status: TicketStatus
     resolution: str | None
+    feedback_solved: bool | None
+    feedback_at: datetime | None
     created_at: datetime
 
 # Request model
@@ -60,6 +63,11 @@ class ResolveTicketRequest(BaseModel):
         max_length=5000
     )
 
+class TicketFeedbackRequest(BaseModel):
+
+    model_config = ConfigDict(extra="forbid")
+
+    solved: StrictBool
 
 # List tickets
 @router.get("", response_model=list[TicketResponse])
@@ -261,6 +269,49 @@ def close_ticket_endpoint(
         raise HTTPException(
             status_code=404,
             detail="Ticket not found"
+        )
+
+    return ticket
+
+
+# Submit User Feedback
+@router.post(
+    "/{ticket_id}/feedback",
+    response_model=TicketResponse,
+)
+def submit_ticket_feedback_endpoint(
+    ticket_id: UUID,
+    request: TicketFeedbackRequest,
+    db: Database,
+):
+
+    try:
+
+        ticket = submit_ticket_feedback(
+            db=db,
+            ticket_id=ticket_id,
+            solved=request.solved,
+        )
+
+    except TicketStatusConflict as error:
+
+        raise HTTPException(
+            status_code=409,
+            detail=str(error),
+        ) from error
+
+    except SQLAlchemyError as error:
+
+        raise HTTPException(
+            status_code=503,
+            detail="Ticket database unavailable",
+        ) from error
+
+    if ticket is None:
+
+        raise HTTPException(
+            status_code=404,
+            detail="Ticket not found",
         )
 
     return ticket

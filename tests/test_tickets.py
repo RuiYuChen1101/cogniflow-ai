@@ -467,3 +467,129 @@ def test_resolve_ticket_twice(sessions):
         assert events[0].payload["resolution"] == (
             "Please reconnect to the VPN."
         )
+
+
+@pytest.mark.parametrize("solved", [True, False])
+def test_ticket_feedback(client, path, solved):
+
+    # Start ticket
+    client.post(path + "/start")
+
+    # Resolve ticket
+    client.post(
+        path + "/resolve",
+        json={"resolution": "Problem fixed."},
+    )
+
+    # Submit feedback
+    response = client.post(
+        path + "/feedback",
+        json={"solved": solved},
+    )
+
+    assert response.status_code == 200
+
+    data = response.json()
+
+    assert data["status"] == "closed"
+    assert data["feedback_solved"] is solved
+    assert data["feedback_at"] is not None
+
+    # Verify persistence
+    response = client.get(path)
+
+    assert response.status_code == 200
+    assert response.json()["feedback_solved"] is solved
+    assert response.json()["status"] == "closed"
+
+def test_duplicate_feedback(client, path):
+
+    client.post(path + "/start")
+
+    client.post(
+        path + "/resolve",
+        json={"resolution": "Problem fixed."},
+    )
+
+    first = client.post(
+        path + "/feedback",
+        json={"solved": False},
+    )
+
+    assert first.status_code == 200
+
+    second = client.post(
+        path + "/feedback",
+        json={"solved": True},
+    )
+
+    assert second.status_code == 409
+
+    assert second.json()["detail"] == (
+        "Feedback has already been submitted"
+    )
+
+    # Preserve original feedback
+    response = client.get(path)
+
+    assert response.json()["feedback_solved"] is False
+
+
+@pytest.mark.parametrize(
+    "status",
+    ["open", "in_progress", "closed"],
+)
+def test_feedback_invalid_status(client, path, status):
+
+    if status in ("in_progress", "closed"):
+        client.post(path + "/start")
+
+    if status == "closed":
+
+        client.post(
+            path + "/resolve",
+            json={"resolution": "Problem fixed."},
+        )
+
+        client.post(path + "/close")
+
+    response = client.post(
+        path + "/feedback",
+        json={"solved": True},
+    )
+
+    assert response.status_code == 409
+
+    assert response.json()["detail"] == (
+        "Only resolved tickets can receive feedback"
+    )
+
+def test_feedback_unknown_ticket(client):
+
+    response = client.post(
+        f"{URL}/{uuid4()}/feedback",
+        json={"solved": True},
+    )
+
+    assert response.status_code == 404
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {},
+        {"solved": None},
+        {"solved": "true"},
+        {"solved": "false"},
+        {"solved": 1},
+        {"solved": 0},
+        {"solved": True, "extra": "invalid"},
+    ],
+)
+def test_feedback_invalid_request(client, path, body):
+
+    response = client.post(
+        path + "/feedback",
+        json=body,
+    )
+
+    assert response.status_code == 422
