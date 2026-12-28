@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from pydantic import SecretStr
+from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -35,6 +35,18 @@ class Settings(BaseSettings):
     n8n_webhook_token: SecretStr = SecretStr("")
 
     feedback_encryption_key: SecretStr = SecretStr("")
+
+    knowledge_question_threshold: float = Field(
+        default=0.80,
+        ge=0.0,
+        le=1.0,
+    )
+
+    knowledge_solution_threshold: float = Field(
+        default=0.90,
+        ge=0.0,
+        le=1.0,
+    )
     
     model_config = SettingsConfigDict(
         env_file=".env",

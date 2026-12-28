@@ -18,6 +18,7 @@ def hybrid_chunk_documents(
         max_chunk_chars=max_chunk_chars
     )
 
+    # Adjust to the origin start index
     for chunk in chunks:
 
         chunk.metadata["start_index"] += (
