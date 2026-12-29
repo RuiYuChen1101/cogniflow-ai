@@ -9,7 +9,6 @@ from backend.db.models import KnowledgeEntry, Ticket
 from backend.services.knowledge_persistence import save_knowledge
 from genai.llm.schemas import KnowledgeExtraction
 
-
 pytestmark = pytest.mark.skipif(
     os.getenv("RUN_POSTGRES_TESTS") != "1",
     reason="PostgreSQL integration tests are disabled",
