@@ -3,7 +3,7 @@ import re
 from pydantic import ValidationError
 
 from backend.db.models import Ticket
-from backend.services.knowledge_service import (
+from backend.services.knowledge_preparation import (
     contains_sensitive_info,
     prepare_knowledge_source,
     redact_pii,
@@ -18,8 +18,8 @@ PLACEHOLDER = re.compile(
 )
 
 
+# Detect sensitive information and remaining placeholders
 def unsafe_output(text: str) -> bool:
-    """Detect sensitive information and remaining placeholders."""
 
     return (
         contains_sensitive_info(text)
@@ -28,8 +28,8 @@ def unsafe_output(text: str) -> bool:
     )
 
 
+# Extract reusable knowledge with one validation retry
 def extract_knowledge(ticket: Ticket) -> KnowledgeExtraction | None:
-    """Extract reusable knowledge with one validation retry."""
 
     source = prepare_knowledge_source(ticket)
 

@@ -1,7 +1,7 @@
 import pytest
 
 from backend.db.models import Ticket
-from backend.services.knowledge_service import (
+from backend.services.knowledge_preparation import (
     contains_sensitive_info,
     prepare_knowledge_source,
 )

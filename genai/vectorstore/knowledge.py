@@ -1,7 +1,9 @@
-from qdrant_client import QdrantClient
-from qdrant_client.models import Distance, VectorParams
+from uuid import UUID
 
-from genai.embeddings.knowledge import VECTOR_SIZE
+from qdrant_client import QdrantClient
+from qdrant_client.models import Distance, PointStruct, VectorParams
+
+from genai.embeddings.knowledge import VECTOR_SIZE, KnowledgeVectors
 
 COLLECTION = "ticket_knowledge"
 VECTOR_NAMES = ("question", "solution")
@@ -37,3 +39,37 @@ def ensure_knowledge_collection(client: QdrantClient) -> None:
             raise ValueError(
                 f"{COLLECTION}.{name}: expected {VECTOR_SIZE} dimensions and Cosine"
             )
+
+
+def upsert_knowledge(
+    client: QdrantClient,
+    *,
+    knowledge_id: UUID,
+    source_ticket_id: UUID,
+    question: str,
+    solution: str,
+    department: str | None,
+    vectors: KnowledgeVectors,
+) -> None:
+    """Insert or update a knowledge point in Qdrant."""
+
+    point = PointStruct(
+        id=str(knowledge_id),
+        vector={
+            "question": vectors.question,
+            "solution": vectors.solution,
+        },
+        payload={
+            "knowledge_id": str(knowledge_id),
+            "source_ticket_id": str(source_ticket_id),
+            "question": question,
+            "solution": solution,
+            "department": department,
+        },
+    )
+
+    client.upsert(
+        collection_name=COLLECTION,
+        points=[point],
+        wait=True,
+    )

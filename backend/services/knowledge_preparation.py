@@ -28,8 +28,8 @@ IP = re.compile(
 )
 
 
+# Detect potentially sensitive credentials
 def contains_sensitive_info(text: str) -> bool:
-    """Detect potentially sensitive credentials."""
 
     return any(
         re.search(pattern, text, re.IGNORECASE)
@@ -37,8 +37,8 @@ def contains_sensitive_info(text: str) -> bool:
     )
 
 
+# Replace valid IP addresses with a redaction marker
 def redact_ip(match: re.Match[str]) -> str:
-    """Replace valid IP addresses with a redaction marker."""
 
     value = match.group()
 
@@ -51,8 +51,8 @@ def redact_ip(match: re.Match[str]) -> str:
     return "[REDACTED_IP]"
 
 
+# Remove identifiable information before LLM processing
 def redact_pii(text: str) -> str:
-    """Remove identifiable information before LLM processing."""
 
     text = PATH.sub("[REDACTED_PATH]", text)
     text = EMAIL.sub("[REDACTED_EMAIL]", text)
@@ -67,8 +67,8 @@ class KnowledgeSource:
     resolution: str
 
 
+# Prepare eligible tickets for knowledge extraction
 def prepare_knowledge_source(ticket: Ticket) -> KnowledgeSource | None:
-    """Prepare eligible tickets for knowledge extraction."""
 
     if ticket.status != "closed":
         return None

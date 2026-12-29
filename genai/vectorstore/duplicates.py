@@ -51,6 +51,7 @@ def find_duplicate_candidate(
                     f"Missing solution vector for point {point.id}"
                 )
 
+            # Search Semantic Solution
             score = float(
                 cosine_similarity(
                     [vectors.solution],
@@ -58,6 +59,7 @@ def find_duplicate_candidate(
                 )[0, 0]
             )
 
+            # Return Similar Question and Solution
             if score >= settings.knowledge_solution_threshold:
                 return DuplicateCandidate(
                     point_id=point.id,

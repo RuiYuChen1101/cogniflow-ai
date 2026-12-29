@@ -1,8 +1,15 @@
+from uuid import uuid4
+
 import pytest
 from qdrant_client import QdrantClient
 from qdrant_client.models import Distance, VectorParams
 
-from genai.vectorstore.knowledge import COLLECTION, ensure_knowledge_collection
+from genai.embeddings.knowledge import VECTOR_SIZE, KnowledgeVectors
+from genai.vectorstore.knowledge import (
+    COLLECTION,
+    ensure_knowledge_collection,
+    upsert_knowledge,
+)
 
 
 @pytest.fixture
@@ -66,3 +73,77 @@ def test_unnamed_vector(client):
 
     with pytest.raises(ValueError, match="question and solution"):
         ensure_knowledge_collection(client)
+
+
+@pytest.fixture
+def vectors():
+    return KnowledgeVectors(
+        question=[1.0] + [0.0] * (VECTOR_SIZE - 1),
+        solution=[0.0, 1.0] + [0.0] * (VECTOR_SIZE - 2),
+    )
+
+
+def test_upsert_knowledge(client, vectors):
+
+    ensure_knowledge_collection(client)
+
+    knowledge_id = uuid4()
+    ticket_id = uuid4()
+
+    upsert_knowledge(
+        client,
+        knowledge_id=knowledge_id,
+        source_ticket_id=ticket_id,
+        question="How can I restore a VPN connection?",
+        solution="Restart the VPN client.",
+        department="IT",
+        vectors=vectors,
+    )
+
+    points = client.retrieve(
+        collection_name=COLLECTION,
+        ids=[str(knowledge_id)],
+        with_vectors=True,
+        with_payload=True,
+    )
+
+    assert len(points) == 1
+
+    point = points[0]
+
+    assert str(point.id) == str(knowledge_id)
+    assert point.payload["knowledge_id"] == str(knowledge_id)
+    assert point.payload["source_ticket_id"] == str(ticket_id)
+    assert point.payload["department"] == "IT"
+    assert point.payload["question"] == "How can I restore a VPN connection?"
+    assert point.payload["solution"] == "Restart the VPN client."
+
+    assert set(point.vector) == {"question", "solution"}
+    assert point.vector["question"] == pytest.approx(vectors.question)
+    assert point.vector["solution"] == pytest.approx(vectors.solution)
+
+
+def test_upsert_knowledge_is_idempotent(client, vectors):
+
+    ensure_knowledge_collection(client)
+
+    knowledge_id = uuid4()
+    ticket_id = uuid4()
+
+    for _ in range(2):
+        upsert_knowledge(
+            client,
+            knowledge_id=knowledge_id,
+            source_ticket_id=ticket_id,
+            question="How can I restore a VPN connection?",
+            solution="Restart the VPN client.",
+            department="IT",
+            vectors=vectors,
+        )
+
+    result = client.count(
+        collection_name=COLLECTION,
+        exact=True,
+    )
+
+    assert result.count == 1

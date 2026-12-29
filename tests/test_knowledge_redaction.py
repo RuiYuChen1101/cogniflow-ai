@@ -5,7 +5,7 @@ import pytest
 
 from backend.db.models import Ticket
 from backend.services.knowledge_extraction import extract_knowledge
-from backend.services.knowledge_service import redact_pii
+from backend.services.knowledge_preparation import redact_pii
 
 
 @pytest.mark.parametrize(
