@@ -84,6 +84,7 @@ def confirm(state: SupportState, config: RunnableConfig):
         thread_id=thread_id,
         question=state["question"],
         requester_email=decision["requester_email"],
+        department=state.get("department"),
     )
 
     return {

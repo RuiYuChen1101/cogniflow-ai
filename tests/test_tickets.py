@@ -558,6 +558,22 @@ def test_ticket_feedback(client, resolved_ticket, sessions, solved):
         assert ticket.feedback_token_hash is None
         assert ticket.feedback_token_expires_at is None
 
+        events = db.scalars(
+            select(OutboxEvent).where(
+                OutboxEvent.ticket_id == ticket_id,
+                OutboxEvent.event_type == "knowledge.requested",
+            )
+        ).all()
+
+        if solved:
+            assert len(events) == 1
+            assert events[0].status == "pending"
+            assert events[0].attempts == 0
+            assert events[0].payload == {}
+
+        else:
+            assert len(events) == 0
+            
 
 def test_duplicate_feedback(client, resolved_ticket):
     ticket_id, token = resolved_ticket

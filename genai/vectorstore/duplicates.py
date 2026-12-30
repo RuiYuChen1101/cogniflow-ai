@@ -1,7 +1,14 @@
 from dataclasses import dataclass
 
 from qdrant_client import QdrantClient
-from qdrant_client.models import SearchParams
+from qdrant_client.models import (
+    FieldCondition,
+    Filter,
+    IsEmptyCondition,
+    MatchValue,
+    PayloadField,
+    SearchParams,
+)
 from sklearn.metrics.pairwise import cosine_similarity
 
 from backend.core.config import settings
@@ -20,6 +27,7 @@ def find_duplicate_candidate(
     client: QdrantClient,
     vectors: KnowledgeVectors,
     *,
+    department: str | None = None,
     page_size: int = 32,
 ) -> DuplicateCandidate | None:
     # Find an existing knowledge entry matching both vectors.
@@ -27,6 +35,17 @@ def find_duplicate_candidate(
     if page_size < 1:
         raise ValueError("page_size must be positive")
 
+    if department is None:
+        condition = IsEmptyCondition(
+            is_empty=PayloadField(key="department")
+        )
+    else:
+        condition = FieldCondition(
+            key="department",
+            match=MatchValue(value=department),
+        )
+
+    query_filter = Filter(must=[condition])
     offset = 0
 
     while True:
@@ -36,6 +55,7 @@ def find_duplicate_candidate(
             collection_name=COLLECTION,
             query=vectors.question,
             using="question",
+            query_filter=query_filter,
             search_params=SearchParams(exact=True),
             score_threshold=settings.knowledge_question_threshold,
             with_vectors=["solution"],

@@ -22,6 +22,7 @@ def create_ticket(
     thread_id: UUID,
     question: str,
     requester_email: str | None = None,
+    department: str | None = None,
 ) -> UUID:
 
     stmt = (
@@ -30,6 +31,7 @@ def create_ticket(
             thread_id=thread_id,
             question=question,
             requester_email=requester_email,
+            department= department,
         )
         .on_conflict_do_nothing(
             index_elements=[Ticket.thread_id]
@@ -55,7 +57,7 @@ def create_ticket(
             payload={
                 "ticket_id": str(ticket_id),
                 "question": question,
-                "department": None,
+                "department": department,
                 "status": "open",
             },
         )
@@ -233,5 +235,14 @@ def submit_ticket_feedback(
         ticket.feedback_token_expires_at = None
 
         ticket.status = "closed"
+
+        if solved:
+            db.add(
+                OutboxEvent(
+                    ticket_id=ticket.id,
+                    event_type="knowledge.requested",
+                    payload={},
+                )
+            )
 
     return ticket

@@ -8,6 +8,7 @@ from genai.embeddings.knowledge import VECTOR_SIZE, KnowledgeVectors
 from genai.vectorstore.knowledge import (
     COLLECTION,
     ensure_knowledge_collection,
+    search_knowledge,
     upsert_knowledge,
 )
 
@@ -147,3 +148,55 @@ def test_upsert_knowledge_is_idempotent(client, vectors):
     )
 
     assert result.count == 1
+
+
+def test_search_knowledge(client, vectors):
+
+    ensure_knowledge_collection(client)
+
+    it, hr, pending = uuid4(), uuid4(), uuid4()
+
+    for key, dept in [(it, "IT"), (hr, "HR"), (pending, "IT")]:
+
+        upsert_knowledge(
+            client,
+            knowledge_id=key,
+            source_ticket_id=uuid4(),
+            question="How can I restore a VPN connection?",
+            solution="Restart the VPN client.",
+            department=dept,
+            vectors=vectors,
+        )
+
+    points = search_knowledge(
+        client,
+        vectors.question,
+        knowledge_ids=[it, hr],
+        department="IT",
+    )
+
+    assert len(points) == 1
+    assert points[0].id == str(it)
+    assert points[0].score == pytest.approx(1.0)
+    assert points[0].payload["solution"] == "Restart the VPN client."
+    assert points[0].vector is None
+
+
+def test_search_without_indexed_ids(client, vectors):
+
+    ensure_knowledge_collection(client)
+
+    assert search_knowledge(
+        client,
+        vectors.question,
+        knowledge_ids=[],
+    ) == []
+
+
+def test_search_missing_collection(client, vectors):
+
+    assert search_knowledge(
+        client,
+        vectors.question,
+        knowledge_ids=[uuid4()],
+    ) == []

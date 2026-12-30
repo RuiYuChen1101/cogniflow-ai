@@ -1,7 +1,16 @@
 from uuid import UUID
 
 from qdrant_client import QdrantClient
-from qdrant_client.models import Distance, PointStruct, VectorParams
+from qdrant_client.models import (
+    Distance,
+    FieldCondition,
+    Filter,
+    HasIdCondition,
+    MatchValue,
+    PointStruct,
+    ScoredPoint,
+    VectorParams,
+)
 
 from genai.embeddings.knowledge import VECTOR_SIZE, KnowledgeVectors
 
@@ -73,3 +82,40 @@ def upsert_knowledge(
         points=[point],
         wait=True,
     )
+
+def search_knowledge(
+    client: QdrantClient,
+    query_vector: list[float],
+    *,
+    knowledge_ids: list[UUID],
+    department: str | None = None,
+    limit: int = 5,
+) -> list[ScoredPoint]:
+
+    if limit < 1:
+        raise ValueError("limit must be positive")
+
+    if not knowledge_ids or not client.collection_exists(COLLECTION):
+        return []
+
+    conditions = [
+        HasIdCondition(has_id=[str(key) for key in knowledge_ids])
+    ]
+
+    if department is not None:
+        conditions.append(
+            FieldCondition(
+                key="department",
+                match=MatchValue(value=department.strip()),
+            )
+        )
+
+    return client.query_points(
+        collection_name=COLLECTION,
+        query=query_vector,
+        using="question",
+        query_filter=Filter(must=conditions),
+        limit=limit,
+        with_payload=True,
+        with_vectors=False,
+    ).points

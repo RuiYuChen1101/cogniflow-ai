@@ -21,26 +21,37 @@ def process_ticket_knowledge(
     client: QdrantClient,
     ticket_id: UUID,
 ) -> UUID | None:
-   
+
     # Retrieve the source ticket
-    ticket = db.get(Ticket, ticket_id)
+    with db.begin():
 
-    if ticket is None:
-        return None
+        ticket = db.get(Ticket, ticket_id)
 
-    existing = db.scalar(
-        select(KnowledgeEntry).where(
-            KnowledgeEntry.source_ticket_id == ticket_id
+        if ticket is None:
+            return None
+
+        db.expunge(ticket)
+
+        existing = db.scalar(
+            select(KnowledgeEntry).where(
+                KnowledgeEntry.source_ticket_id == ticket_id
+            )
         )
-    )
+
+        if existing is not None:
+
+            knowledge_id = existing.id
+
+            if existing.status == "indexed":
+                return knowledge_id
 
     # Processed Case but failed Indexing
     if existing is not None:
 
-        if existing.status != "indexed":
-            index_knowledge(db, client, existing.id)
+        with db.begin():
+            index_knowledge(db, client, knowledge_id)
 
-        return existing.id
+        return knowledge_id
 
     # Knowledge event not process yet
     entry = extract_knowledge(ticket)
@@ -54,7 +65,11 @@ def process_ticket_knowledge(
 
     vectors = embed_knowledge(entry)
     ensure_knowledge_collection(client)
-    duplicate = find_duplicate_candidate(client, vectors)
+    duplicate = find_duplicate_candidate(
+        client,
+        vectors,
+        department=ticket.department,
+    )
 
     if duplicate is not None:
         logger.info(
@@ -65,30 +80,34 @@ def process_ticket_knowledge(
         return None
 
     # Save to PostgreSQL
-    knowledge_id = save_knowledge(db, ticket_id, entry)
+    with db.begin():
 
-    if knowledge_id is None:
-        return None
+        knowledge_id = save_knowledge(db, ticket_id, entry)
+
+        if knowledge_id is None:
+            return None
 
     # Save to Qdrant
-    saved = db.get(KnowledgeEntry, knowledge_id)
+    with db.begin():
 
-    if saved is None:
-        raise RuntimeError('Persisted knowledge entry not found')
+        saved = db.get(KnowledgeEntry, knowledge_id)
 
-    # Reuse embeddings only when the persisted content matches
-    reusable_vectors = (
-        vectors
-        if saved.question == entry.question and saved.solution == entry.solution
-        else None
-    )
+        if saved is None:
+            raise RuntimeError('Persisted knowledge entry not found')
 
-    indexed = index_knowledge(
-        db,
-        client,
-        knowledge_id,
-        vectors=reusable_vectors,
-    )
+        # Reuse embeddings only when the persisted content matches
+        reusable_vectors = (
+            vectors
+            if saved.question == entry.question and saved.solution == entry.solution
+            else None
+        )
+
+        indexed = index_knowledge(
+            db,
+            client,
+            knowledge_id,
+            vectors=reusable_vectors,
+        )
 
     if not indexed:
         logger.warning(
@@ -97,4 +116,3 @@ def process_ticket_knowledge(
         )
 
     return knowledge_id
-

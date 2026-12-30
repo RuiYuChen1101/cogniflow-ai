@@ -1,25 +1,25 @@
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
-from backend.services.retrieval_service import retrieve_indexed_chunks
+from backend.services.retrieval_service import retrieve_indexed_sources
 from genai.llm.base import LLMProvider
 from genai.llm.schemas import RAGGeneration
 from genai.prompts.rag import build_rag_prompt
 from genai.prompts.templates import RAG_SYSTEM_PROMPT
-from genai.retrieval.models import RetrievedChunk
+from genai.retrieval.models import RetrievedSource
 
 
 class RAGResult(BaseModel):
 
     answer: str
     answerable: bool
-    sources: list[RetrievedChunk]
+    sources: list[RetrievedSource]
 
 
 def validate_citations(
     generation: RAGGeneration,
-    chunks: list[RetrievedChunk]
-) -> list[RetrievedChunk]:
+    chunks: list[RetrievedSource]
+) -> list[RetrievedSource]:
 
     if not generation.answerable:
 
@@ -65,7 +65,7 @@ def generate_rag_answer(
 ) -> RAGResult:
 
     # Get Answer Context
-    chunks = retrieve_indexed_chunks(
+    chunks = retrieve_indexed_sources(
         db=db,
         question=question,
         department=department,

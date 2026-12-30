@@ -92,3 +92,34 @@ def test_second_page(client):
     assert match is not None
     assert match.point_id == 2
     assert match.question_score == pytest.approx(0.96)
+
+
+@pytest.mark.parametrize(
+    "stored, incoming, expected",
+    [
+        ("IT", "IT", True),
+        ("IT", "HR", False),
+        ("HR", "IT", False),
+        ("HR", "HR", True),
+        ("IT", None, False),
+        (None, "IT", False),
+        (None, None, True),
+    ],
+)
+def test_duplicate_department(client, stored, incoming, expected):
+
+    add(client, 1, A, B)
+
+    client.set_payload(
+        collection_name=COLLECTION,
+        payload={"department": stored},
+        points=[1],
+    )
+
+    match = find_duplicate_candidate(
+        client,
+        QUERY,
+        department=incoming,
+    )
+
+    assert (match is not None) is expected

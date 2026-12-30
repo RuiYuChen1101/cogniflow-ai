@@ -43,7 +43,7 @@ class Settings(BaseSettings):
     )
 
     knowledge_solution_threshold: float = Field(
-        default=0.90,
+        default=0.85,
         ge=0.0,
         le=1.0,
     )

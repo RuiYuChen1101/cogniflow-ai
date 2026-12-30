@@ -14,7 +14,7 @@ def chunks():
     document_id = uuid4()
 
     return [
-        RetrievedChunk(
+        	RetrievedChunk(
             point_id=str(uuid4()),
             document_id=document_id,
             filename="vpn_guide.pdf",
@@ -26,7 +26,7 @@ def chunks():
             text="Codes expire after 30 seconds.",
             score=0.79
         ),
-        RetrievedChunk(
+        	RetrievedChunk(
             point_id=str(uuid4()),
             document_id=document_id,
             filename="vpn_guide.pdf",
