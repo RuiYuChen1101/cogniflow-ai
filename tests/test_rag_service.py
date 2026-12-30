@@ -12,7 +12,7 @@ from genai.prompts.templates import RAG_SYSTEM_PROMPT
 def ask(chunks, provider):
 
     with patch(
-        "backend.services.rag_service.retrieve_indexed_chunks",
+        "backend.services.rag_service.retrieve_indexed_sources",
         return_value=chunks
     ):
 

@@ -62,7 +62,7 @@ def respond(state: SupportState):
         "status": "answered"
     }
 
-# Node human confirm
+# Node Confirm to Apply Assistant Help
 def confirm(state: SupportState, config: RunnableConfig):
 
     decision = interrupt({
@@ -84,6 +84,7 @@ def confirm(state: SupportState, config: RunnableConfig):
         thread_id=thread_id,
         question=state["question"],
         requester_email=decision["requester_email"],
+        department=state.get("department"),
     )
 
     return {

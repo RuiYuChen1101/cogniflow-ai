@@ -57,11 +57,12 @@ def test_query_embedding_and_mapping(chunks, services):
 
     ids = [chunk.document_id]
 
-    result = retriever.retrieve_chunks(
+    result = retriever.retrieve_sources(
         " VPN? ",
         department="IT",
         top_k=2,
-        document_ids=ids
+        document_ids=ids,
+        knowledge_ids=[],
     )
 
     embed.assert_called_once_with(
@@ -94,8 +95,10 @@ def test_bad_query(services, question, k):
 
     with pytest.raises(ValueError):
 
-        retriever.retrieve_chunks(
+        retriever.retrieve_sources(
             question,
+            document_ids=None,
+            knowledge_ids=[],
             top_k=k
         )
 
@@ -104,9 +107,10 @@ def test_bad_query(services, question, k):
 
 def test_empty_allowed_ids(services):
 
-    result = retriever.retrieve_chunks(
+    result = retriever.retrieve_sources(
         "VPN?",
-        document_ids=[]
+        document_ids=[],
+        knowledge_ids=[]
     )
 
     assert result == []
@@ -124,7 +128,11 @@ def test_search_failure_closes_client(services):
 
     with pytest.raises(RuntimeError, match="offline"):
 
-        retriever.retrieve_chunks("VPN?")
+        retriever.retrieve_sources(
+            "VPN?",
+            document_ids=None,
+            knowledge_ids=[]
+        )
 
     client.close.assert_called_once()
 
@@ -139,6 +147,10 @@ def test_missing_payload(services):
 
     with pytest.raises(ValueError, match="payload"):
 
-        retriever.retrieve_chunks("VPN?")
+        retriever.retrieve_sources(
+            "VPN?",
+            document_ids=None,
+            knowledge_ids=[]
+        )
 
     client.close.assert_called_once()

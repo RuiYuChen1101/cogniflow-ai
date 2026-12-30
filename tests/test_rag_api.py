@@ -44,7 +44,7 @@ def test_success(api, chunks):
     )
 
     with patch(
-        "backend.services.rag_service.retrieve_indexed_chunks",
+        "backend.services.rag_service.retrieve_indexed_sources",
         return_value=chunks
     ) as retrieve:
 
@@ -80,7 +80,7 @@ def test_no_documents(api):
     client, provider = api
 
     with patch(
-        "backend.services.rag_service.retrieve_indexed_chunks",
+        "backend.services.rag_service.retrieve_indexed_sources",
         return_value=[]
     ):
 

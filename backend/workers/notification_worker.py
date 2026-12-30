@@ -3,9 +3,11 @@ import time
 from datetime import UTC, datetime, timedelta
 
 import httpx
+from cryptography.fernet import InvalidToken
 from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 
+from backend.core.feedback_token import decrypt_feedback_token
 from backend.db.database import SessionLocal
 from backend.db.models import OutboxEvent
 from backend.services.notification_service import notify_ticket_created, notify_ticket_resolved
@@ -78,11 +80,24 @@ def process_one() -> str:
 
         elif event_type == "ticket.resolved":
 
+            encrypted_token = payload.get(
+                "encrypted_feedback_token"
+            )
+
+            feedback_token = None
+
+            if encrypted_token is not None:
+
+                feedback_token = decrypt_feedback_token(
+                    encrypted_token
+                )
+
             notify_ticket_resolved(
                 ticket_id=payload["ticket_id"],
                 requester_email=payload["requester_email"],
                 question=payload["question"],
                 resolution=payload["resolution"],
+                feedback_token=feedback_token,
             )
 
         else:
@@ -91,7 +106,13 @@ def process_one() -> str:
     except httpx.HTTPStatusError as exc:
         error = f"HTTP {exc.response.status_code}"
 
-    except (httpx.RequestError, ValueError, KeyError) as exc:
+    except (
+        httpx.RequestError,
+        ValueError,
+        KeyError,
+        InvalidToken,
+    ) as exc:
+
         error = type(exc).__name__
 
     # Update event status

@@ -1,38 +1,49 @@
+from uuid import UUID
+
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from backend.db.models import Document
-from genai.retrieval.models import RetrievedChunk
-from genai.retrieval.retriever import retrieve_chunks
+from backend.db.models import Document, KnowledgeEntry
+from genai.retrieval.models import RetrievedSource
+from genai.retrieval.retriever import retrieve_sources
 
 
-def retrieve_indexed_chunks(
+def _indexed_ids(
     db: Session,
-    question: str,
-    department: str | None = None,
-    top_k: int = 5
-) -> list[RetrievedChunk]:
+    model: type[Document] | type[KnowledgeEntry],
+    department: str | None,
+) -> list[UUID]:
 
-    statement = select(Document.id).where(
-        Document.status == "indexed"
+    statement = select(model.id).where(
+        model.status == "indexed"
     )
 
     if department is not None:
 
-        department = department.strip()
-
         statement = statement.where(
-            Document.department == department
+            model.department == department
         )
 
-    document_ids = list(
+    return list(
         db.scalars(statement).all()
     )
 
-    # Retriever.py for Embedding and Search in Qdrant
-    return retrieve_chunks(
+
+# retriever.py for embedding and search in Qdrant
+def retrieve_indexed_sources(
+    db: Session,
+    question: str,
+    department: str | None = None,
+    top_k: int = 5,
+) -> list[RetrievedSource]:
+
+    if department is not None:
+        department = department.strip()
+
+    return retrieve_sources(
         question=question,
         department=department,
         top_k=top_k,
-        document_ids=document_ids
+        document_ids=_indexed_ids(db, Document, department),
+        knowledge_ids=_indexed_ids(db, KnowledgeEntry, department),
     )

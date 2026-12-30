@@ -98,6 +98,26 @@ class Ticket(Base):
         nullable=True
     )
 
+    feedback_solved: Mapped[bool | None] = mapped_column(
+        sa.Boolean,
+        nullable=True,
+    )
+
+    feedback_at: Mapped[datetime | None] = mapped_column(
+        sa.DateTime(timezone=True),
+        nullable=True,
+    )
+
+    feedback_token_hash: Mapped[str | None] = mapped_column(
+        sa.String(64),
+        nullable=True,
+    )
+
+    feedback_token_expires_at: Mapped[datetime | None] = mapped_column(
+        sa.DateTime(timezone=True),
+        nullable=True,
+    )
+
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         server_default=func.now(),
@@ -165,4 +185,51 @@ class OutboxEvent(Base):
 
     last_error: Mapped[str | None] = mapped_column(
         sa.Text,
+    )
+
+
+class KnowledgeEntry(Base):
+    __tablename__ = "knowledge_entries"
+
+    __table_args__ = (
+        sa.UniqueConstraint(
+            "source_ticket_id",
+            name="uq_knowledge_source_ticket",
+        ),
+        sa.CheckConstraint(
+            "status IN ('pending', 'indexed', 'failed')",
+            name="ck_knowledge_status",
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(
+        sa.Uuid,
+        primary_key=True,
+        default=uuid4,
+    )
+
+    source_ticket_id: Mapped[UUID] = mapped_column(
+        sa.ForeignKey("tickets.id"),
+    )
+
+    question: Mapped[str] = mapped_column(
+        sa.String(2000),
+    )
+
+    solution: Mapped[str] = mapped_column(
+        sa.String(5000),
+    )
+
+    department: Mapped[str | None] = mapped_column(
+        sa.String(100),
+    )
+
+    status: Mapped[str] = mapped_column(
+        sa.String(20),
+        server_default="pending",
+    )
+
+    created_at: Mapped[datetime] = mapped_column(
+        sa.DateTime(timezone=True),
+        server_default=sa.func.now(),
     )

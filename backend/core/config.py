@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from pydantic import SecretStr
+from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -11,7 +11,7 @@ class Settings(BaseSettings):
 
     llm_provider: str = "ollama"
     ollama_base_url: str = "http://localhost:11434"
-    llm_model: str = "qwen3:1.7b"
+    llm_model: str = "qwen3:4b-instruct-2507-q4_K_M"
     embedding_model: str = "nomic-embed-text"
 
     openai_api_key: str = ""
@@ -33,6 +33,20 @@ class Settings(BaseSettings):
         "http://localhost:5678/webhook/ticket-resolved"
     )
     n8n_webhook_token: SecretStr = SecretStr("")
+
+    feedback_encryption_key: SecretStr = SecretStr("")
+
+    knowledge_question_threshold: float = Field(
+        default=0.80,
+        ge=0.0,
+        le=1.0,
+    )
+
+    knowledge_solution_threshold: float = Field(
+        default=0.85,
+        ge=0.0,
+        le=1.0,
+    )
     
     model_config = SettingsConfigDict(
         env_file=".env",

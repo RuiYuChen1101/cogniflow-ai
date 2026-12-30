@@ -5,8 +5,8 @@ import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 
-from backend.db.models import Document
-from backend.services.retrieval_service import retrieve_indexed_chunks
+from backend.db.models import Document, KnowledgeEntry, Ticket
+from backend.services.retrieval_service import retrieve_indexed_sources
 
 
 @pytest.mark.parametrize(
@@ -23,6 +23,8 @@ def test_indexed_documents_only(department, expected):
     engine = create_engine("sqlite://")
 
     Document.__table__.create(engine)
+    Ticket.__table__.create(engine)
+    KnowledgeEntry.__table__.create(engine)
 
     ids = [uuid4() for _ in range(6)]
 
@@ -52,11 +54,11 @@ def test_indexed_documents_only(department, expected):
         db.flush()
 
         with patch(
-            "backend.services.retrieval_service.retrieve_chunks",
+            "backend.services.retrieval_service.retrieve_sources",
             return_value=[]
         ) as retrieve:
 
-            result = retrieve_indexed_chunks(
+            result = retrieve_indexed_sources(
                 db,
                 "VPN?",
                 department=department,
