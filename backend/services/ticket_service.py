@@ -14,6 +14,10 @@ from backend.core.feedback_token import (
 )
 from backend.db.database import SessionLocal
 from backend.db.models import Employee, OutboxEvent, Ticket
+from backend.services.ticket_permissions import (
+    TicketActor,
+    can_access_ticket,
+)
 
 
 # Insert a ticket with unique thread id
@@ -99,7 +103,9 @@ class InvalidFeedbackToken(Exception):
 # Start to procecess a ticket
 def start_ticket(
     db: Session,
-    ticket_id: UUID
+    ticket_id: UUID,
+    *,
+    actor: TicketActor,
 ) -> Ticket | None:
 
     with db.begin():
@@ -112,7 +118,9 @@ def start_ticket(
             with_for_update=True
         )
 
-        if ticket is None:
+        if ticket is None or not can_access_ticket(
+            db, actor, ticket, "start"
+        ):
             return None
 
         if ticket.status != "open":
@@ -131,6 +139,8 @@ def resolve_ticket(
     db: Session,
     ticket_id: UUID,
     resolution: str,
+    *,
+    actor: TicketActor,
 ) -> Ticket | None:
 
     with db.begin():
@@ -141,7 +151,9 @@ def resolve_ticket(
             with_for_update=True,
         )
 
-        if ticket is None:
+        if ticket is None or not can_access_ticket(
+            db, actor, ticket, "resolve"
+        ):
             return None
 
         if ticket.status != "in_progress":
@@ -185,7 +197,9 @@ def resolve_ticket(
 # Close tickets
 def close_ticket(
     db: Session,
-    ticket_id: UUID
+    ticket_id: UUID,
+    *,
+    actor: TicketActor,
 ) -> Ticket | None:
 
     with db.begin():
@@ -196,7 +210,9 @@ def close_ticket(
             with_for_update=True
         )
 
-        if ticket is None:
+        if ticket is None or not can_access_ticket(
+            db, actor, ticket, "close"
+        ):
             return None
 
         if ticket.status != "resolved":

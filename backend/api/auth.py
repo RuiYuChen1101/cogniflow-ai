@@ -70,10 +70,7 @@ def login(
 ):
 
     key = jwt_key()
-
     email = data.email.strip().lower()
-
-    # Retrieve employee
     employee = db.scalar(
         select(Employee).where(
             Employee.email == email

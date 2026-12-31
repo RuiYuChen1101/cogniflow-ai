@@ -10,6 +10,7 @@ from sqlalchemy.orm import sessionmaker
 from backend.core.feedback_token import hash_feedback_token
 from backend.db.models import OutboxEvent, Ticket
 from backend.services import ticket_service
+from backend.services.ticket_permissions import ServiceActor
 from backend.workers import notification_worker as worker
 
 
@@ -253,12 +254,13 @@ def test_resolved_notification_success(
 
     with sessions() as db:
 
-        ticket_service.start_ticket(db, ticket_id)
+        ticket_service.start_ticket(db, ticket_id, actor=ServiceActor.N8N)
 
         ticket_service.resolve_ticket(
             db,
             ticket_id,
             resolution="Please reconnect to the VPN.",
+            actor=ServiceActor.N8N,
         )
 
     # Process ticket.resolved
@@ -312,12 +314,13 @@ def test_resolved_notification_retry(
 
     with sessions() as db:
 
-        ticket_service.start_ticket(db, ticket_id)
+        ticket_service.start_ticket(db, ticket_id, actor=ServiceActor.N8N)
 
         ticket_service.resolve_ticket(
             db,
             ticket_id,
             resolution="Please reconnect to the VPN.",
+            actor=ServiceActor.N8N,
         )
 
     # Simulate a network failure followed by success
