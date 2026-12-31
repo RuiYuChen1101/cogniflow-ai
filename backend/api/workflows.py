@@ -7,15 +7,18 @@ from fastapi import APIRouter, Depends, HTTPException
 from langgraph.graph.state import CompiledStateGraph
 from langgraph.types import Command
 from psycopg import Error as PsycopgError
-from pydantic import BaseModel, ConfigDict, EmailStr, Field, StrictBool, model_validator
+from pydantic import BaseModel, ConfigDict, Field, StrictBool
 from qdrant_client.http.exceptions import (
     ResponseHandlingException,
     UnexpectedResponse,
 )
 from sqlalchemy.exc import SQLAlchemyError
 
+from backend.api.auth import get_current_employee
 from backend.db.checkpoints import open_checkpointer
+from backend.db.models import Employee
 from backend.services.rag_service import RAGResult
+from backend.services.ticket_service import TicketStatusConflict
 from backend.workflows.support_workflow import build_workflow
 
 router = APIRouter(
@@ -91,21 +94,6 @@ class ResumeRequest(BaseModel):
 
     approved: StrictBool
 
-    requester_email: EmailStr | None = Field(
-        default=None,
-        max_length=254,
-    )
-
-    @model_validator(mode="after")
-    def validate_requester_email(self):
-
-        if self.approved and self.requester_email is None:
-            raise ValueError(
-                "Requester email is required when approving human support"
-            )
-
-        return self
-
 
 # Response model
 class WorkflowResponse(RAGResult):
@@ -158,7 +146,14 @@ def build_response(
 
 # Start workflow
 @router.post("", response_model=WorkflowResponse)
-def start_workflow(request: WorkflowRequest, workflow: WorkflowDep):
+def start_workflow(
+    request: WorkflowRequest,
+    employee: Annotated[
+        Employee,
+        Depends(get_current_employee),
+    ],
+    workflow: WorkflowDep,
+):
 
     thread_id = uuid4()
 
@@ -171,9 +166,12 @@ def start_workflow(request: WorkflowRequest, workflow: WorkflowDep):
     try:
 
         result = workflow.invoke(
-            
+
             #Entire Input JSON to PyDict
-            request.model_dump(),
+            {
+                **request.model_dump(),
+                "requester_id": str(employee.id),
+            },
             config=config
         )
 
@@ -210,7 +208,11 @@ def start_workflow(request: WorkflowRequest, workflow: WorkflowDep):
 def resume_workflow(
     thread_id: UUID,
     request: ResumeRequest,
-    workflow: WorkflowDep
+    employee: Annotated[
+        Employee,
+        Depends(get_current_employee),
+    ],
+    workflow: WorkflowDep,
 ):
 
     config = {
@@ -223,7 +225,11 @@ def resume_workflow(
 
         snapshot = workflow.get_state(config)
 
-        if not snapshot.values:
+        # Verify workflow ownership
+        if (
+            not snapshot.values
+            or snapshot.values.get("requester_id") != str(employee.id)
+        ):
 
             raise HTTPException(
                 status_code=404,
@@ -237,9 +243,22 @@ def resume_workflow(
                 detail="Workflow is not waiting for confirmation"
             )
 
-        result = workflow.invoke(
-            Command(resume=request.model_dump(mode="json")),
-            config=config
-        )
+        try:
+
+            result = workflow.invoke(
+                Command(
+                    resume={
+                        "approved": request.approved
+                    }
+                ),
+                config=config
+            )
+
+        except TicketStatusConflict as error:
+
+            raise HTTPException(
+                status_code=409,
+                detail="Ticket creation conflict",
+            ) from error
 
     return build_response(thread_id, result)

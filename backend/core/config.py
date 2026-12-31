@@ -48,6 +48,9 @@ class Settings(BaseSettings):
         le=1.0,
     )
     
+    # JWT Authentication
+    jwt_secret_key: SecretStr = SecretStr("")
+    
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",

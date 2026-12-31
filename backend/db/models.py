@@ -77,6 +77,13 @@ class Ticket(Base):
         nullable=False
     )
 
+    requester_id: Mapped[UUID | None] = mapped_column(
+        sa.Uuid,
+        sa.ForeignKey("employees.id"),
+        nullable=True,
+        index=True,
+    )
+
     requester_email: Mapped[str | None] = mapped_column(
         String(254),
         nullable=True,
@@ -232,4 +239,84 @@ class KnowledgeEntry(Base):
     created_at: Mapped[datetime] = mapped_column(
         sa.DateTime(timezone=True),
         server_default=sa.func.now(),
+    )
+
+class Department(Base):
+
+    __tablename__ = "departments"
+
+    id: Mapped[UUID] = mapped_column(
+        sa.Uuid,
+        primary_key=True,
+        default=uuid4,
+    )
+
+    name: Mapped[str] = mapped_column(
+        sa.String(100),
+        unique=True,
+        nullable=False,
+    )
+
+    created_at: Mapped[datetime] = mapped_column(
+        sa.DateTime(timezone=True),
+        server_default=sa.func.now(),
+        nullable=False,
+    )
+
+
+class Employee(Base):
+
+    __tablename__ = "employees"
+
+    __table_args__ = (
+        sa.CheckConstraint(
+            "role IN ('employee', 'support', 'admin')",
+            name="ck_employee_role",
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(
+        sa.Uuid,
+        primary_key=True,
+        default=uuid4,
+    )
+
+    full_name: Mapped[str] = mapped_column(
+        sa.String(150),
+        nullable=False,
+    )
+
+    email: Mapped[str] = mapped_column(
+        sa.String(254),
+        unique=True,
+        nullable=False,
+    )
+
+    password_hash: Mapped[str] = mapped_column(
+        sa.String(255),
+        nullable=False,
+    )
+
+    department_id: Mapped[UUID] = mapped_column(
+        sa.ForeignKey("departments.id"),
+        index=True,
+        nullable=False,
+    )
+
+    role: Mapped[str] = mapped_column(
+        sa.String(20),
+        server_default="employee",
+        nullable=False,
+    )
+
+    is_active: Mapped[bool] = mapped_column(
+        sa.Boolean,
+        server_default=sa.true(),
+        nullable=False,
+    )
+
+    created_at: Mapped[datetime] = mapped_column(
+        sa.DateTime(timezone=True),
+        server_default=sa.func.now(),
+        nullable=False,
     )

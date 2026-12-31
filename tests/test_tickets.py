@@ -7,12 +7,13 @@ from sqlalchemy import create_engine, select
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
+from backend.api.auth import get_current_employee
 from backend.core.feedback_token import (
     decrypt_feedback_token,
     hash_feedback_token,
 )
 from backend.db.database import get_db
-from backend.db.models import OutboxEvent, Ticket
+from backend.db.models import Department, Employee, OutboxEvent, Ticket
 from backend.main import app
 from backend.services import ticket_service
 
@@ -29,6 +30,8 @@ def sessions(monkeypatch, feedback_key):
         poolclass=StaticPool,
     )
 
+    Department.__table__.create(engine)
+    Employee.__table__.create(engine)
     Ticket.__table__.create(engine)
     OutboxEvent.__table__.create(engine)
 
@@ -115,7 +118,17 @@ def test_create_ticket(sessions):
         assert rows[0].resolution is None
 
 
+@pytest.fixture
+def as_admin(monkeypatch):
+
+    monkeypatch.setitem(
+        app.dependency_overrides,
+        get_current_employee,
+        lambda: Employee(role="admin"),
+    )
+
 # List, filtering and pagination
+@pytest.mark.usefixtures("as_admin")
 def test_list(client, sessions):
 
     with sessions.begin() as db:
@@ -152,7 +165,7 @@ def test_list(client, sessions):
     ).json() == []
 
 
-# Complete ticket lifecycle
+@pytest.mark.usefixtures("as_admin")
 def test_lifecycle(client, path):
 
     assert client.get(
@@ -288,6 +301,7 @@ def test_bad_resolution(client, path, body):
         "status=bad",
     ],
 )
+@pytest.mark.usefixtures("as_admin")
 def test_bad_query(client, query):
 
     response = client.get(
@@ -687,3 +701,160 @@ def test_feedback_closed_ticket(client, resolved_ticket):
     )
     assert response.status_code == 409
     assert client.get(path).json()["feedback_solved"] is None
+
+
+def test_ticket_requester(sessions):
+
+    thread = uuid4()
+
+    with sessions.begin() as db:
+
+        dept = Department(name="Finance")
+
+        db.add(dept)
+        db.flush()
+
+        for email in ("a@example.com", "b@example.com"):
+
+            db.add(
+                Employee(
+                    email=email,
+                    full_name="Demo",
+                    department_id=dept.id,
+                    password_hash="unused",
+                )
+            )
+
+        db.flush()
+
+        a, b = db.scalars(
+            select(Employee.id).order_by(Employee.email)
+        ).all()
+
+    create = ticket_service.create_ticket
+
+    # Create ticket for employee A
+    ticket_id = create(
+        thread,
+        "VPN?",
+        department="IT",
+        requester_id=a,
+    )
+
+    # Verify idempotency
+    assert create(
+        thread,
+        "VPN?",
+        requester_id=a,
+    ) == ticket_id
+
+    # Prevent employee B from reusing the same thread
+    with pytest.raises(ticket_service.TicketStatusConflict):
+
+        create(
+            thread,
+            "VPN?",
+            requester_id=b,
+        )
+
+    # Verify persisted ticket
+    with sessions() as db:
+
+        ticket = db.get(Ticket, ticket_id)
+
+        assert ticket.requester_id == a
+        assert ticket.requester_email == "a@example.com"
+        assert ticket.department == "IT"
+
+        assert len(
+            db.scalars(select(OutboxEvent)).all()
+        ) == 1
+
+def test_my_tickets_requires_login(client):
+
+    assert client.get(
+        f"{URL}/me"
+    ).status_code == 401
+
+
+@pytest.mark.parametrize(
+    "role",
+    ["employee", "support", "admin"]
+)
+def test_my_tickets(client, sessions, monkeypatch, role):
+
+    with sessions.begin() as db:
+
+        dept = Department(name="Finance")
+
+        db.add(dept)
+        db.flush()
+
+        me = Employee(
+            full_name="Demo",
+            email="me@example.com",
+            department_id=dept.id,
+            password_hash="unused",
+            role=role,
+        )
+
+        other = Employee(
+            full_name="Other",
+            email="other@example.com",
+            department_id=dept.id,
+            password_hash="unused",
+        )
+
+        db.add_all([me, other])
+        db.flush()
+
+        # Create personal, foreign and legacy tickets
+        for owner, question in [
+            (me.id, "Mine"),
+            (other.id, "Other"),
+            (None, "Legacy"),
+        ]:
+
+            db.add(
+                Ticket(
+                    thread_id=uuid4(),
+                    requester_id=owner,
+                    question=question,
+                    department="IT",
+                )
+            )
+
+    # Authenticate current employee
+    monkeypatch.setitem(
+        app.dependency_overrides,
+        get_current_employee,
+        lambda: me,
+    )
+
+    path = f"{URL}/me"
+
+    response = client.get(path)
+
+    assert response.status_code == 200
+
+    assert [
+        row["question"] for row in response.json()
+    ] == ["Mine"]
+
+    # Verify status filtering
+    assert client.get(
+        path,
+        params={"status": "closed"},
+    ).json() == []
+
+    # Verify pagination
+    assert client.get(
+        path,
+        params={"offset": 1},
+    ).json() == []
+
+    # Verify invalid limit
+    assert client.get(
+        path,
+        params={"limit": 0},
+    ).status_code == 422

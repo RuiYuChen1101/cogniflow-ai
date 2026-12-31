@@ -16,6 +16,7 @@ class SupportState(TypedDict):
 
     # Input
     question: str
+    requester_id: str
     department: NotRequired[str | None]
     top_k: NotRequired[int]
 
@@ -83,7 +84,7 @@ def confirm(state: SupportState, config: RunnableConfig):
     ticket_id = create_ticket(
         thread_id=thread_id,
         question=state["question"],
-        requester_email=decision["requester_email"],
+        requester_id=UUID(state["requester_id"]),
         department=state.get("department"),
     )
 

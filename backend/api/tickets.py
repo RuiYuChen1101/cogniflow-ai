@@ -8,8 +8,9 @@ from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
+from backend.api.auth import get_current_employee, require_roles
 from backend.db.database import get_db
-from backend.db.models import Ticket
+from backend.db.models import Department, Employee, Ticket
 from backend.services.ticket_service import (
     InvalidFeedbackToken,
     TicketStatusConflict,
@@ -79,6 +80,10 @@ class TicketFeedbackRequest(BaseModel):
 @router.get("", response_model=list[TicketResponse])
 def list_tickets(
     db: Database,
+    employee: Annotated[
+        Employee,
+        Depends(require_roles("support", "admin")),
+    ],
     status: TicketStatus | None = None,
     department: str | None = Query(
         None,
@@ -88,6 +93,26 @@ def list_tickets(
     limit: int = Query(20, ge=1, le=100),
     offset: int = Query(0, ge=0),
 ):
+
+    # Restrict support employees to their own department
+    if employee.role == "support":
+
+        team = db.get(
+            Department,
+            employee.department_id
+        )
+
+        if team is None or (
+            department is not None
+            and department != team.name
+        ):
+
+            raise HTTPException(
+                status_code=403,
+                detail="Department access denied",
+            )
+
+        department = team.name
 
     stmt = select(Ticket)
 
@@ -123,6 +148,49 @@ def list_tickets(
             detail="Ticket database unavailable"
         ) from error
 
+
+# List tickets created by the current employee
+@router.get("/me", response_model=list[TicketResponse])
+def list_my_tickets(
+    db: Database,
+    employee: Annotated[
+        Employee,
+        Depends(get_current_employee),
+    ],
+    status: TicketStatus | None = None,
+    limit: int = Query(20, ge=1, le=100),
+    offset: int = Query(0, ge=0),
+):
+
+    stmt = select(Ticket).where(
+        Ticket.requester_id == employee.id
+    )
+
+    if status is not None:
+
+        stmt = stmt.where(
+            Ticket.status == status
+        )
+
+    stmt = (
+        stmt.order_by(
+            Ticket.created_at.desc(),
+            Ticket.id.desc()
+        )
+        .limit(limit)
+        .offset(offset)
+    )
+
+    try:
+
+        return db.scalars(stmt).all()
+
+    except SQLAlchemyError as error:
+
+        raise HTTPException(
+            status_code=503,
+            detail="Ticket database unavailable"
+        ) from error
 
 # Get ticket by ID
 @router.get(
