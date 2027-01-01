@@ -7,12 +7,14 @@ from fastapi.testclient import TestClient
 from langgraph.types import Command
 from sqlalchemy.exc import SQLAlchemyError
 
+from backend.api.auth import get_current_employee
 from backend.api.workflows import get_workflow
+from backend.db.models import Employee
 from backend.main import app
 from backend.services.rag_service import RAGResult
 from backend.workflows.support_workflow import build_workflow
 
-REQUESTER_EMAIL = "employee@cogniflow.example"
+REQUESTER_ID = uuid4()
 URL = "/api/workflows"
 
 
@@ -44,7 +46,15 @@ def client(rag):
     graph = build_workflow()
 
     with (
-        patch.dict(app.dependency_overrides, {get_workflow: lambda: graph}),
+        patch.dict(
+            app.dependency_overrides,
+            {
+                get_workflow: lambda: graph,
+                get_current_employee: lambda: Employee(
+                    id=REQUESTER_ID
+                ),
+            },
+        ),
         TestClient(app) as test_client,
     ):
         yield test_client
@@ -64,6 +74,7 @@ def test_interrupt_and_resume(rag, approved, expected):
     config = {"configurable": {"thread_id": str(uuid4())}}
 
     state = {
+        "requester_id": str(REQUESTER_ID),
         "question": "Vacation days?",
         "department": "IT",
         "top_k": 2,
@@ -85,8 +96,7 @@ def test_interrupt_and_resume(rag, approved, expected):
     result = graph.invoke(
         Command(
             resume={
-                "approved": approved,
-                "requester_email": REQUESTER_EMAIL if approved else None,
+                "approved": approved
             }
         ),
         config=config,
@@ -144,8 +154,7 @@ def test_answered(client, rag, chunks, fields):
         client.post(
             path,
             json={
-            "approved": True,
-            "requester_email": REQUESTER_EMAIL,
+            "approved": True
         },
         ).status_code
         == 409
@@ -190,8 +199,7 @@ def test_confirmation_api(client, rag, approved, expected, ticket):
     response = client.post(
         path,
         json={
-            "approved": approved,
-            "requester_email": REQUESTER_EMAIL if approved else None,
+            "approved": approved
         },
     )
 
@@ -211,7 +219,7 @@ def test_confirmation_api(client, rag, approved, expected, ticket):
         assert str(ticket.call_args.kwargs["thread_id"]) == data["thread_id"]
 
         assert ticket.call_args.kwargs["question"] == "Vacation days?"
-        assert ticket.call_args.kwargs["requester_email"] == REQUESTER_EMAIL
+        assert ticket.call_args.kwargs["requester_id"] == REQUESTER_ID
 
     else:
         assert result["ticket_id"] is None
@@ -222,8 +230,7 @@ def test_confirmation_api(client, rag, approved, expected, ticket):
         client.post(
             path,
             json={
-            "approved": approved,
-            "requester_email": REQUESTER_EMAIL if approved else None,
+            "approved": approved
         },
         ).status_code
         == 409
@@ -241,7 +248,9 @@ def test_confirmation_api(client, rag, approved, expected, ticket):
         {"question": "   "},
         {"question": "VPN?", "top_k": 0},
         {"question": "VPN?", "top_k": 11},
+        {"question": "VPN?", "requester_id": str(uuid4())},
     ],
+    
 )
 def test_invalid_request(client, rag, body):
 
@@ -257,8 +266,7 @@ def test_unknown_thread(client):
     response = client.post(
         f"{URL}/{uuid4()}/resume",
         json={
-            "approved": True,
-            "requester_email": REQUESTER_EMAIL,
+            "approved": True
         },
     )
 
@@ -267,8 +275,7 @@ def test_unknown_thread(client):
     response = client.post(
         f"{URL}/bad-id/resume",
         json={
-            "approved": True,
-            "requester_email": REQUESTER_EMAIL,
+            "approved": True
         },
     )
 
@@ -298,14 +305,13 @@ def test_service_errors(client, rag, error, code):
 @pytest.mark.parametrize(
     "body",
     [
-        {"approved": True},
-        {"approved": True, "requester_email": None},
+        {"approved": True, "requester_id": str(uuid4())},
+        {"approved": True, "requester_email": "a@example.com"},
         {"approved": True, "requester_email": "invalid-email"},
         {"approved": True, "requester_email": ""},
     ],
 )
-
-def test_invalid_requester_email(client, rag, ticket, body):
+def test_reject_requester_fields(client, rag, ticket, body):
 
     start = client.post(
         URL,
@@ -322,3 +328,44 @@ def test_invalid_requester_email(client, rag, ticket, body):
     assert response.status_code == 422
 
     ticket.assert_not_called()
+
+def test_foreign_resume(client, ticket):
+
+    # Employee A starts a workflow
+    start = client.post(
+        URL,
+        json={"question": "VPN?"},
+    )
+
+    path = f"{URL}/{start.json()['thread_id']}/resume"
+
+    # Employee B attempts to resume the workflow
+    with patch.dict(
+        app.dependency_overrides,
+        {
+            get_current_employee: lambda: Employee(
+                id=uuid4()
+            ),
+        },
+    ):
+
+        for approved in (True, False):
+
+            response = client.post(
+                path,
+                json={"approved": approved},
+            )
+
+            assert response.status_code == 404
+
+    ticket.assert_not_called()
+
+    # Employee A resumes the original workflow
+    response = client.post(
+        path,
+        json={"approved": True},
+    )
+
+    assert response.status_code == 200
+
+    assert ticket.call_args.kwargs["requester_id"] == REQUESTER_ID

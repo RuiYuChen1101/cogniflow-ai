@@ -33,6 +33,7 @@ class Settings(BaseSettings):
         "http://localhost:5678/webhook/ticket-resolved"
     )
     n8n_webhook_token: SecretStr = SecretStr("")
+    n8n_api_key: SecretStr = SecretStr("")
 
     feedback_encryption_key: SecretStr = SecretStr("")
 
@@ -47,6 +48,9 @@ class Settings(BaseSettings):
         ge=0.0,
         le=1.0,
     )
+
+    # JWT Authentication
+    jwt_secret_key: SecretStr = SecretStr("")
     
     model_config = SettingsConfigDict(
         env_file=".env",

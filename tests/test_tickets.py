@@ -1,20 +1,27 @@
 from datetime import UTC, datetime, timedelta
+from secrets import token_hex
 from uuid import uuid4
 
+import jwt
 import pytest
 from fastapi.testclient import TestClient
+from pydantic import SecretStr
 from sqlalchemy import create_engine, select
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
+from backend.api.auth import get_current_employee
+from backend.api.tickets import get_ticket_actor
+from backend.core.config import settings
 from backend.core.feedback_token import (
     decrypt_feedback_token,
     hash_feedback_token,
 )
 from backend.db.database import get_db
-from backend.db.models import OutboxEvent, Ticket
+from backend.db.models import Department, Employee, OutboxEvent, Ticket
 from backend.main import app
 from backend.services import ticket_service
+from backend.services.ticket_permissions import ServiceActor
 
 URL = "/api/tickets"
 
@@ -29,6 +36,8 @@ def sessions(monkeypatch, feedback_key):
         poolclass=StaticPool,
     )
 
+    Department.__table__.create(engine)
+    Employee.__table__.create(engine)
     Ticket.__table__.create(engine)
     OutboxEvent.__table__.create(engine)
 
@@ -115,7 +124,28 @@ def test_create_ticket(sessions):
         assert rows[0].resolution is None
 
 
+@pytest.fixture
+def as_admin(monkeypatch):
+
+    admin = Employee(
+        id=uuid4(),
+        role="admin",
+        is_active=True,
+    )
+
+    for dependency in (
+        get_current_employee,
+        get_ticket_actor,
+    ):
+
+        monkeypatch.setitem(
+            app.dependency_overrides,
+            dependency,
+            lambda: admin,
+        )
+
 # List, filtering and pagination
+@pytest.mark.usefixtures("as_admin")
 def test_list(client, sessions):
 
     with sessions.begin() as db:
@@ -152,7 +182,7 @@ def test_list(client, sessions):
     ).json() == []
 
 
-# Complete ticket lifecycle
+@pytest.mark.usefixtures("as_admin")
 def test_lifecycle(client, path):
 
     assert client.get(
@@ -202,6 +232,7 @@ def test_lifecycle(client, path):
         "closed",
     ],
 )
+@pytest.mark.usefixtures("as_admin")
 def test_conflicts(client, path, stage):
 
     actions = {
@@ -262,6 +293,7 @@ def test_conflicts(client, path, stage):
         {"resolution": "OK", "status": "closed"},
     ],
 )
+@pytest.mark.usefixtures("as_admin")
 def test_bad_resolution(client, path, body):
 
     assert client.post(
@@ -288,6 +320,7 @@ def test_bad_resolution(client, path, body):
         "status=bad",
     ],
 )
+@pytest.mark.usefixtures("as_admin")
 def test_bad_query(client, query):
 
     response = client.get(
@@ -305,7 +338,7 @@ def test_bad_query(client, query):
         ("invalid", 422),
     ],
 )
-
+@pytest.mark.usefixtures("as_admin")
 def test_bad_id(client, ticket_id, code):
 
     url = f"{URL}/{ticket_id}"
@@ -372,12 +405,13 @@ def test_ticket_resolved_event(sessions):
 
     with sessions() as db:
 
-        ticket_service.start_ticket(db, ticket_id)
+        ticket_service.start_ticket(db, ticket_id, actor=ServiceActor.N8N)
 
         ticket_service.resolve_ticket(
             db,
             ticket_id,
             resolution="Please reconnect to the VPN.",
+            actor=ServiceActor.N8N,
         )
 
     with sessions() as db:
@@ -431,12 +465,13 @@ def test_resolve_ticket_without_email(sessions):
 
     with sessions() as db:
 
-        ticket_service.start_ticket(db, ticket_id)
+        ticket_service.start_ticket(db, ticket_id, actor=ServiceActor.N8N)
 
         ticket = ticket_service.resolve_ticket(
             db,
             ticket_id,
             resolution="Please reconnect to the VPN.",
+            actor=ServiceActor.N8N,
         )
 
         assert ticket.status == "resolved"
@@ -463,12 +498,13 @@ def test_resolve_ticket_twice(sessions):
 
     with sessions() as db:
 
-        ticket_service.start_ticket(db, ticket_id)
+        ticket_service.start_ticket(db, ticket_id, actor=ServiceActor.N8N)
 
         ticket_service.resolve_ticket(
             db,
             ticket_id,
             resolution="Please reconnect to the VPN.",
+            actor=ServiceActor.N8N,
         )
 
         with pytest.raises(ticket_service.TicketStatusConflict):
@@ -477,6 +513,7 @@ def test_resolve_ticket_twice(sessions):
                 db,
                 ticket_id,
                 resolution="Another resolution.",
+                actor=ServiceActor.N8N,
             )
 
     with sessions() as db:
@@ -505,12 +542,13 @@ def resolved_ticket(sessions):
 
     with sessions() as db:
 
-        ticket_service.start_ticket(db, ticket_id)
+        ticket_service.start_ticket(db, ticket_id, actor=ServiceActor.N8N)
 
         ticket_service.resolve_ticket(
             db,
             ticket_id,
             resolution="Please reconnect to the VPN.",
+            actor=ServiceActor.N8N,
         )
 
     with sessions() as db:
@@ -530,6 +568,7 @@ def resolved_ticket(sessions):
 
 
 @pytest.mark.parametrize("solved", [True, False])
+@pytest.mark.usefixtures("as_admin")
 def test_ticket_feedback(client, resolved_ticket, sessions, solved):
     ticket_id, token = resolved_ticket
     path = f"{URL}/{ticket_id}"
@@ -574,7 +613,7 @@ def test_ticket_feedback(client, resolved_ticket, sessions, solved):
         else:
             assert len(events) == 0
             
-
+@pytest.mark.usefixtures("as_admin")
 def test_duplicate_feedback(client, resolved_ticket):
     ticket_id, token = resolved_ticket
     path = f"{URL}/{ticket_id}"
@@ -596,6 +635,7 @@ def test_duplicate_feedback(client, resolved_ticket):
 
 
 @pytest.mark.parametrize("status", ["open", "in_progress", "closed"])
+@pytest.mark.usefixtures("as_admin")
 def test_feedback_without_issued_token(client, path, status):
     # The path fixture creates a ticket without a requester email.
     if status in ("in_progress", "closed"):
@@ -647,6 +687,7 @@ def test_feedback_invalid_request(client, path, body, field):
     assert any(err["loc"][-1] == field for err in response.json()["detail"])
 
 
+@pytest.mark.usefixtures("as_admin")
 def test_feedback_wrong_token(client, resolved_ticket):
     ticket_id, _ = resolved_ticket
     path = f"{URL}/{ticket_id}"
@@ -659,7 +700,7 @@ def test_feedback_wrong_token(client, resolved_ticket):
     assert saved["status"] == "resolved"
     assert saved["feedback_solved"] is None
 
-
+@pytest.mark.usefixtures("as_admin")
 def test_feedback_expired_token(client, resolved_ticket, sessions):
     ticket_id, token = resolved_ticket
     with sessions.begin() as db:
@@ -676,7 +717,7 @@ def test_feedback_expired_token(client, resolved_ticket, sessions):
     assert saved["status"] == "resolved"
     assert saved["feedback_solved"] is None
 
-
+@pytest.mark.usefixtures("as_admin")
 def test_feedback_closed_ticket(client, resolved_ticket):
     ticket_id, token = resolved_ticket
     path = f"{URL}/{ticket_id}"
@@ -687,3 +728,348 @@ def test_feedback_closed_ticket(client, resolved_ticket):
     )
     assert response.status_code == 409
     assert client.get(path).json()["feedback_solved"] is None
+
+
+def test_ticket_requester(sessions):
+
+    thread = uuid4()
+
+    with sessions.begin() as db:
+
+        dept = Department(name="Finance")
+
+        db.add(dept)
+        db.flush()
+
+        for email in ("a@example.com", "b@example.com"):
+
+            db.add(
+                Employee(
+                    email=email,
+                    full_name="Demo",
+                    department_id=dept.id,
+                    password_hash="unused",
+                )
+            )
+
+        db.flush()
+
+        a, b = db.scalars(
+            select(Employee.id).order_by(Employee.email)
+        ).all()
+
+    create = ticket_service.create_ticket
+
+    # Create ticket for employee A
+    ticket_id = create(
+        thread,
+        "VPN?",
+        department="IT",
+        requester_id=a,
+    )
+
+    # Verify idempotency
+    assert create(
+        thread,
+        "VPN?",
+        requester_id=a,
+    ) == ticket_id
+
+    # Prevent employee B from reusing the same thread
+    with pytest.raises(ticket_service.TicketStatusConflict):
+
+        create(
+            thread,
+            "VPN?",
+            requester_id=b,
+        )
+
+    # Verify persisted ticket
+    with sessions() as db:
+
+        ticket = db.get(Ticket, ticket_id)
+
+        assert ticket.requester_id == a
+        assert ticket.requester_email == "a@example.com"
+        assert ticket.department == "IT"
+
+        assert len(
+            db.scalars(select(OutboxEvent)).all()
+        ) == 1
+
+def test_my_tickets_requires_login(client):
+
+    assert client.get(
+        f"{URL}/me"
+    ).status_code == 401
+
+
+@pytest.mark.parametrize(
+    "role",
+    ["employee", "support", "admin"]
+)
+def test_my_tickets(client, sessions, monkeypatch, role):
+
+    with sessions.begin() as db:
+
+        dept = Department(name="Finance")
+
+        db.add(dept)
+        db.flush()
+
+        me = Employee(
+            full_name="Demo",
+            email="me@example.com",
+            department_id=dept.id,
+            password_hash="unused",
+            role=role,
+        )
+
+        other = Employee(
+            full_name="Other",
+            email="other@example.com",
+            department_id=dept.id,
+            password_hash="unused",
+        )
+
+        db.add_all([me, other])
+        db.flush()
+
+        # Create personal, foreign and legacy tickets
+        for owner, question in [
+            (me.id, "Mine"),
+            (other.id, "Other"),
+            (None, "Legacy"),
+        ]:
+
+            db.add(
+                Ticket(
+                    thread_id=uuid4(),
+                    requester_id=owner,
+                    question=question,
+                    department="IT",
+                )
+            )
+
+    # Authenticate current employee
+    monkeypatch.setitem(
+        app.dependency_overrides,
+        get_current_employee,
+        lambda: me,
+    )
+
+    path = f"{URL}/me"
+
+    response = client.get(path)
+
+    assert response.status_code == 200
+
+    assert [
+        row["question"] for row in response.json()
+    ] == ["Mine"]
+
+    # Verify status filtering
+    assert client.get(
+        path,
+        params={"status": "closed"},
+    ).json() == []
+
+    # Verify pagination
+    assert client.get(
+        path,
+        params={"offset": 1},
+    ).json() == []
+
+    # Verify invalid limit
+    assert client.get(
+        path,
+        params={"limit": 0},
+    ).status_code == 422
+
+
+@pytest.mark.parametrize(
+    "role, team, owner, read, write",
+    [
+        ("employee", "Finance", True, 200, 404),
+        ("employee", "Finance", False, 404, 404),
+        ("support", "IT", False, 200, 200),
+        ("support", "HR", False, 404, 404),
+        ("support", "HR", True, 200, 404),
+        ("admin", "HR", False, 200, 200),
+    ],
+)
+def test_actor_access(
+    client,
+    sessions,
+    monkeypatch,
+    role,
+    team,
+    owner,
+    read,
+    write,
+):
+
+    # Configure test JWT secret
+    key = token_hex(32)
+
+    monkeypatch.setattr(
+        settings,
+        "jwt_secret_key",
+        SecretStr(key),
+    )
+
+    # Create department and employee
+    with sessions.begin() as db:
+
+        dept = Department(
+            id=uuid4(),
+            name=team,
+        )
+
+        user = Employee(
+            id=uuid4(),
+            full_name="Test Employee",
+            email="test@example.com",
+            role=role,
+            department_id=dept.id,
+            password_hash="unused",
+        )
+
+        db.add_all([dept, user])
+
+    # Generate access token
+    now = datetime.now(UTC)
+
+    token = jwt.encode(
+        {
+            "sub": str(user.id),
+            "iat": now,
+            "exp": now + timedelta(minutes=5),
+        },
+        key,
+        algorithm="HS256",
+    )
+
+    headers = {
+        "Authorization": f"Bearer {token}"
+    }
+
+    # Create IT ticket
+    ticket_id = ticket_service.create_ticket(
+        thread_id=uuid4(),
+        question="My laptop cannot connect to VPN.",
+        department="IT",
+        requester_id=user.id if owner else None,
+    )
+
+    url = f"{URL}/{ticket_id}"
+
+    # Verify read permission
+    assert client.get(
+        url,
+        headers=headers,
+    ).status_code == read
+
+    # Verify start permission
+    assert client.post(
+        url + "/start",
+        headers=headers,
+    ).status_code == write
+
+    # Verify resolve permission
+    assert client.post(
+        url + "/resolve",
+        headers=headers,
+        json={"resolution": "VPN configuration restored."},
+    ).status_code == write
+
+    # Verify close permission
+    assert client.post(
+        url + "/close",
+        headers=headers,
+    ).status_code == write
+
+    # Verify persisted ticket status
+    with sessions() as db:
+
+        ticket = db.get(Ticket, ticket_id)
+
+        assert ticket.status == (
+            "closed" if write == 200 else "open"
+        )
+
+def test_n8n_ticket_access(client, path, monkeypatch):
+
+    # Configure test service credentials
+    key = token_hex(32)
+
+    monkeypatch.setattr(
+        settings,
+        "n8n_api_key",
+        SecretStr(key),
+    )
+
+    headers = {
+        "X-N8N-API-Key": key
+    }
+
+    # Reject unauthenticated requests
+    assert client.get(
+        path
+    ).status_code == 401
+
+    # Reject invalid service credentials
+    assert client.get(
+        path,
+        headers={"X-N8N-API-Key": "wrong"},
+    ).status_code == 401
+
+    # Reject mixed authentication methods
+    assert client.get(
+        path,
+        headers={
+            **headers,
+            "Authorization": "Bearer invalid",
+        },
+    ).status_code == 400
+
+    # Allow ticket retrieval
+    assert client.get(
+        path,
+        headers=headers,
+    ).status_code == 200
+
+    # Prevent access to ticket lists
+    assert client.get(
+        URL,
+        headers=headers,
+    ).status_code == 401
+
+    assert client.get(
+        URL + "/me",
+        headers=headers,
+    ).status_code == 401
+
+    # Allow ticket processing
+    assert client.post(
+        path + "/start",
+        headers=headers,
+    ).status_code == 200
+
+    assert client.post(
+        path + "/resolve",
+        headers=headers,
+        json={"resolution": "Fixed"},
+    ).status_code == 200
+
+    # Prevent direct ticket closure
+    assert client.post(
+        path + "/close",
+        headers=headers,
+    ).status_code == 404
+
+    # Verify ticket remains resolved
+    assert client.get(
+        path,
+        headers=headers,
+    ).json()["status"] == "resolved"

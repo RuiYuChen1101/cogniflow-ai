@@ -13,7 +13,11 @@ from backend.core.feedback_token import (
     verify_feedback_token,
 )
 from backend.db.database import SessionLocal
-from backend.db.models import OutboxEvent, Ticket
+from backend.db.models import Employee, OutboxEvent, Ticket
+from backend.services.ticket_permissions import (
+    TicketActor,
+    can_access_ticket,
+)
 
 
 # Insert a ticket with unique thread id
@@ -23,33 +27,56 @@ def create_ticket(
     question: str,
     requester_email: str | None = None,
     department: str | None = None,
+    *,
+    requester_id: UUID | None = None,
 ) -> UUID:
 
-    stmt = (
-        insert(Ticket)
-        .values(
-            thread_id=thread_id,
-            question=question,
-            requester_email=requester_email,
-            department= department,
-        )
-        .on_conflict_do_nothing(
-            index_elements=[Ticket.thread_id]
-        )
-        .returning(Ticket.id)
-    )
-
     with SessionLocal.begin() as db:
+
+        # Retrieve authenticated employee
+        if requester_id is not None:
+
+            employee = db.get(Employee, requester_id)
+
+            if employee is None or not employee.is_active:
+                raise TicketStatusConflict(
+                    "Requester unavailable"
+                )
+
+            requester_email = employee.email
+
+        stmt = (
+            insert(Ticket)
+            .values(
+                thread_id=thread_id,
+                question=question,
+                requester_id=requester_id,
+                requester_email=requester_email,
+                department=department,
+            )
+            .on_conflict_do_nothing(
+                index_elements=[Ticket.thread_id]
+            )
+            .returning(Ticket.id)
+        )
 
         ticket_id = db.scalar(stmt)
 
         if ticket_id is None:
 
-            query = select(Ticket.id).where(
-                Ticket.thread_id == thread_id
+            existing_id = db.scalar(
+                select(Ticket.id).where(
+                    Ticket.thread_id == thread_id,
+                    Ticket.requester_id == requester_id,
+                )
             )
 
-            return db.execute(query).scalar_one()
+            if existing_id is None:
+                raise TicketStatusConflict(
+                    "Workflow requester mismatch"
+                )
+
+            return existing_id
 
         event = OutboxEvent(
             ticket_id=ticket_id,
@@ -76,7 +103,9 @@ class InvalidFeedbackToken(Exception):
 # Start to procecess a ticket
 def start_ticket(
     db: Session,
-    ticket_id: UUID
+    ticket_id: UUID,
+    *,
+    actor: TicketActor,
 ) -> Ticket | None:
 
     with db.begin():
@@ -89,7 +118,9 @@ def start_ticket(
             with_for_update=True
         )
 
-        if ticket is None:
+        if ticket is None or not can_access_ticket(
+            db, actor, ticket, "start"
+        ):
             return None
 
         if ticket.status != "open":
@@ -108,6 +139,8 @@ def resolve_ticket(
     db: Session,
     ticket_id: UUID,
     resolution: str,
+    *,
+    actor: TicketActor,
 ) -> Ticket | None:
 
     with db.begin():
@@ -118,7 +151,9 @@ def resolve_ticket(
             with_for_update=True,
         )
 
-        if ticket is None:
+        if ticket is None or not can_access_ticket(
+            db, actor, ticket, "resolve"
+        ):
             return None
 
         if ticket.status != "in_progress":
@@ -162,7 +197,9 @@ def resolve_ticket(
 # Close tickets
 def close_ticket(
     db: Session,
-    ticket_id: UUID
+    ticket_id: UUID,
+    *,
+    actor: TicketActor,
 ) -> Ticket | None:
 
     with db.begin():
@@ -173,7 +210,9 @@ def close_ticket(
             with_for_update=True
         )
 
-        if ticket is None:
+        if ticket is None or not can_access_ticket(
+            db, actor, ticket, "close"
+        ):
             return None
 
         if ticket.status != "resolved":
